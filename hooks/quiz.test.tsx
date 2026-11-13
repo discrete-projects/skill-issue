@@ -1,0 +1,204 @@
+import { expect, mock, test } from 'claude-code/testing'
+
+const PANE = {
+  plugin: 'skill-issue',
+  component: 'Pane',
+  requestId: 'skill-issue',
+  props: {
+    title: 'Skill Issue',
+    isFocused: true,
+    bodyColumns: 60,
+    placement: 'dock',
+    scroll: { offset: 0, bodyRows: 30 },
+    view: {},
+  },
+} as const
+
+const RUN = {
+  command: 'skill-issue',
+  args: '',
+  origin: { kind: 'composer' },
+  presentation: { isFullscreen: true, columns: 160 },
+} as const
+
+const REPLY = `Here you go:
+[{"q": "Q one?", "options": ["a", "b"], "answer": 1, "why": "Because b.", "topic": "Hash Maps", "cs": true,
+  "learn": {"title": "Map", "url": "https://docs.example/map"}},
+ {"q": "broken", "options": ["a"], "answer": 5, "why": "dropped"},
+ {"q": "Q two?", "options": ["c", "d"], "answer": 0, "why": "Because c.",
+  "learn": {"title": "Gone", "url": "https://docs.example/gone"}}]`
+
+// The first link answers, the second does not.
+const FETCH = (_: unknown, e: { url: string }) => ({
+  value: { status: 200, ok: !e.url.endsWith('gone'), headers: {}, text: '' },
+})
+
+test('a quiz is taken, scored and explained', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'skill-issue' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('clock.now', () => ({ value: 1_000_000_000 }))
+  on('http.fetch', FETCH)
+  on('ui.status', () => ({ value: undefined }))
+  let kept: { quizzes: unknown[]; missed: { topic: string }[] } | undefined
+  on('store.get', () => ({ value: undefined }))
+  on('store.set', (_, e) => {
+    kept = e.value as typeof kept
+
+    return { value: undefined }
+  })
+  on('model.fork', () => ({
+    value: {
+      isAnswered: true,
+      text: REPLY,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    },
+  }))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ran = await $.command.run(RUN)
+  // The malformed question is dropped.
+  expect(ran.text).toBe('Quiz ready: 2 questions in the Skill Issue pane (0 tokens).')
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+
+    // The language-agnostic question is tagged, under its normalised topic.
+    expect(
+      await ui.find({ type: 'Text', text: /hash maps · CS fundamentals/ }),
+    ).toBeDefined()
+    await ui.press({ key: 'option-0' }) // wrong: b is right
+    expect(await ui.find({ type: 'Text', text: /Not quite/ })).toBeDefined()
+    expect(
+      await ui.find({ type: 'Markdown', text: /\[Map\]\(https:\/\/docs\.example\/map\)/ }),
+    ).toBeDefined()
+    await ui.press({ key: 'next' })
+    await ui.press({ key: 'option-0' }) // right
+    expect(await ui.find({ type: 'Text', text: /^Correct$/ })).toBeDefined()
+    // The link that did not answer is dropped, its title kept.
+    expect(
+      await ui.find({ type: 'Markdown', text: /search the official docs for "Gone"/ }),
+    ).toBeDefined()
+    await ui.press({ key: 'next' })
+    expect((await ui.find({ type: 'Text', text: /Score/ }))?.text).toBe(
+      'Score: 1/2 (50%)',
+    )
+    expect(await ui.find({ type: 'Markdown', text: /Because b/ })).toBeDefined()
+
+    // Recorded once, however often it is retaken or redrawn.
+    await ui.press({ key: 'progress' })
+    expect(await ui.find({ type: 'Text', text: /1 quiz, 50% overall/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /0% hash maps/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Answer: b/ })).toBeDefined()
+    await ui.press({ key: 'back' })
+
+    await ui.press({ key: 'retake' })
+    expect(await ui.find({ type: 'Text', text: /Question 1 of 2/ })).toBeDefined()
+    await ui.unmount()
+  }
+  expect(kept?.quizzes.length).toBe(1)
+  expect(kept?.missed[0]?.topic).toBe('hash maps')
+})
+
+test('progress from earlier sessions is shown', async ($, on) => {
+  on('command.register', () => ({ value: { command: 'skill-issue' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('ui.status', () => ({ value: undefined }))
+  mock.store(on, {
+    progress: {
+      quizzes: [
+        { at: 1, right: 1, total: 5 },
+        { at: 2, right: 4, total: 5 },
+      ],
+      topics: { closures: { seen: 4, right: 1 } },
+      missed: [{ at: 2, topic: 'closures', q: 'Q?', answer: 'yes', why: 'Because.' }],
+    },
+  })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run({ ...RUN, args: 'progress' })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /2 quizzes, 50% overall/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /25% closures/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /Answer: yes/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('an unanswered fork says why', async ($, on) => {
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('model.fork', () => ({
+    value: { isAnswered: false, reason: 'nothing-to-fork' },
+  }))
+
+  const ran = await $.command.run(RUN)
+  expect(ran.text).toBe('Skill Issue: nothing has been built in this session yet.')
+})
+
+test('a quiz opens by itself after enough code, from that code alone, and not again too soon', async ($, on) => {
+  let forks = 0
+  let opens = 0
+  let sent = ''
+  on('ui.open', () => ((opens += 1), { value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('http.fetch', FETCH)
+  on('clock.now', () => ({ value: 1_000_000_000 }))
+  on('tool.call', () => ({ result: {} }))
+  on('turn.complete', (_, e) => ({ text: e.answer }))
+  on('model.complete', (_, e) => {
+    forks += 1
+    sent = `${e.model}: ${e.prompt}`
+
+    return {
+      value: {
+        isAnswered: true,
+        text: REPLY,
+        usage: {
+          input_tokens: 0,
+          output_tokens: 0,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        },
+      },
+    }
+  })
+  const write = (file_path: string, content: string) =>
+    $.tool.call({ tool: 'Write', file_path, content })
+  const turn = async () => {
+    await $.turn.complete({
+      answer: 'done',
+      durationMs: 1,
+      isAborted: false,
+      turnId: 't',
+      reason: 'answer',
+    })
+    // The offer runs after the turn, unawaited: let it settle.
+    for (let n = 0; n < 5000; n += 1) await Promise.resolve()
+  }
+
+  await write('/src/a.ts', 'const small = 1')
+  await write('/README.md', 'x'.repeat(5000)) // docs do not count
+  await turn()
+  expect(forks).toBe(0) // too little code
+
+  await write('/src/b.ts', 'b'.repeat(2500))
+  await turn()
+  expect(forks).toBe(1)
+  expect(opens).toBe(1)
+  // The small model, sent the code and none of the docs.
+  expect(sent.startsWith('haiku: ')).toBe(true)
+  expect(sent.includes('--- /src/b.ts')).toBe(true)
+  expect(sent.includes('README')).toBe(false)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /Question 1 of 2/ })).toBeDefined()
+  await ui.unmount()
+
+  await write('/src/c.ts', 'c'.repeat(2500))
+  await turn()
+  expect(forks).toBe(1) // inside the cooldown
+})

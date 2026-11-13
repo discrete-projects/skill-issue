@@ -1,0 +1,13 @@
+{
+  "name": "skill-issue",
+  "description": "Skill Issue: a Claude Code mod that quizzes you on the code Claude just wrote",
+  "owner": {
+    "name": "discrete-projects"
+  },
+  "plugins": [
+    {
+      "name": "skill-issue",
+      "source": "./"
+    }
+  ]
+}
