@@ -168,7 +168,9 @@ async function make($: EngineInterface, focus: string, digest?: string): Promise
       error:
         reply.reason === 'nothing-to-fork'
           ? 'nothing has been built in this session yet.'
-          : `the model did not answer (${reply.reason}). Run /skill-issue again.`,
+          : reply.reason === 'aborted'
+            ? 'the request was interrupted before the quiz was written. Run /skill-issue again.'
+            : `the model did not answer (${reply.reason}). Run /skill-issue again.`,
     }
   }
   const questions = await verified($, parse(reply.text))
@@ -276,6 +278,25 @@ function stored(value: unknown): Progress | undefined {
 }
 
 const BARS = '▁▂▃▄▅▆▇█'
+
+// The logo: the artwork shrunk to 11 rows (about 200px in a terminal), in
+// braille dots, which hold 2x4 points per cell. Drawn while a quiz is being
+// written and when the pane is opened with nothing to show.
+const LOGO = `
+⠀⠀⢸⣿⠄
+⠀⣰⣿⡟⣶
+⣠⣿⣿⡥⣾⡄
+⠹⣿⣿⣿⣿⠇
+⠀⣩⣿⣿⣷⣶⡄
+⢠⣿⣿⣿⣿⣿⣿⡀
+⢺⣿⣿⣿⣿⣿⣿⡇
+⠈⠛⢿⣿⢿⣿⣿⣇
+⠀⠀⢿⣿⣼⣿⣿⠛
+⠀⠀⠘⢿⣿⣿⣿⡧
+⠀⢠⣴⠾⢛⣛⣿⣷
+
+SKILL ISSUE`.slice(1)
+
 const average = (runs: Progress['quizzes']) =>
   percent(
     runs.reduce((sum, run) => sum + run.right, 0),
@@ -315,19 +336,24 @@ export const register: Register = on => {
     await update($, quiz, () => ({ ...EMPTY, status: 'loading' as const }))
     await $.ui.open({ id: PANE, title: 'Skill Issue', focus: true })
 
-    const made = await make($, focus)
-    if ('error' in made) {
-      const { error } = made
-      await update($, quiz, () => ({ ...EMPTY, status: 'error' as const, error }))
+    // Written after the command has answered, as an automatic quiz is: the
+    // request then does not hang on the command's own run, and the prompt is free.
+    const write = async () => {
+      const made = await make($, focus)
+      if ('error' in made) {
+        const { error } = made
+        await update($, quiz, () => ({ ...EMPTY, status: 'error' as const, error }))
+        $.ui.toast(`Skill Issue: ${error}`)
 
-      return { text: `Skill Issue: ${error}` }
+        return
+      }
+      const { questions, tokens } = made
+      await update($, quiz, () => ({ ...EMPTY, status: 'ready' as const, questions }))
+      $.ui.toast(`Quiz ready: ${questions.length} questions (${tokens} tokens).`)
     }
-    const { questions, tokens } = made
-    await update($, quiz, () => ({ ...EMPTY, status: 'ready' as const, questions }))
+    void write().catch(err => $.ui.log(`skill-issue: ${String(err)}`))
 
-    return {
-      text: `Quiz ready: ${questions.length} questions in the Skill Issue pane (${tokens} tokens).`,
-    }
+    return { text: 'Writing your quiz in the Skill Issue pane…' }
   })
 
   on('tool.call', async ($, e, next) => {
@@ -447,6 +473,12 @@ export const register: Register = on => {
               ? 'Writing your quiz…'
               : (state.error ?? 'Run /skill-issue after building something.')}
           </Text>
+          {/* Under the message: the art is tall and a short pane must not cut the message off. */}
+          <Box flexDirection="column">
+            {LOGO.split('\n').map(line => (
+              <Text>{line || ' '}</Text>
+            ))}
+          </Box>
           {state.status !== 'loading' && progressButton}
         </Box>
       )

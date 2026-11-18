@@ -21,6 +21,11 @@ const RUN = {
   presentation: { isFullscreen: true, columns: 160 },
 } as const
 
+// What a hook left running after it answered: let it settle.
+const settle = async () => {
+  for (let n = 0; n < 5000; n += 1) await Promise.resolve()
+}
+
 const REPLY = `Here you go:
 [{"q": "Q one?", "options": ["a", "b"], "answer": 1, "why": "Because b.", "topic": "Hash Maps", "cs": true,
   "learn": {"title": "Map", "url": "https://docs.example/map"}},
@@ -34,6 +39,12 @@ const FETCH = (_: unknown, e: { url: string }) => ({
 })
 
 test('a quiz is taken, scored and explained', async ($, on) => {
+  let toast = ''
+  on('ui.toast', (_, e) => {
+    toast = e.text
+
+    return { value: undefined }
+  })
   on('command.register', () => ({ value: { command: 'skill-issue' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -61,9 +72,12 @@ test('a quiz is taken, scored and explained', async ($, on) => {
   }))
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  // The command answers at once; the quiz is written after it.
   const ran = await $.command.run(RUN)
+  expect(ran.text).toBe('Writing your quiz in the Skill Issue pane…')
+  await settle()
   // The malformed question is dropped.
-  expect(ran.text).toBe('Quiz ready: 2 questions in the Skill Issue pane (0 tokens).')
+  expect(toast).toBe('Quiz ready: 2 questions (0 tokens).')
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
@@ -136,8 +150,18 @@ test('an unanswered fork says why', async ($, on) => {
     value: { isAnswered: false, reason: 'nothing-to-fork' },
   }))
 
-  const ran = await $.command.run(RUN)
-  expect(ran.text).toBe('Skill Issue: nothing has been built in this session yet.')
+  on('ui.toast', () => ({ value: undefined }))
+  await $.command.run(RUN)
+  await settle()
+  // The reason and the logo are drawn where there is no quiz to show.
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...PANE, surface })
+    expect(
+      await ui.find({ type: 'Text', text: /nothing has been built in this session yet/ }),
+    ).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^SKILL ISSUE$/ })).toBeDefined()
+    await ui.unmount()
+  }
 })
 
 test('a quiz opens by itself after enough code, from that code alone, and not again too soon', async ($, on) => {
@@ -178,7 +202,7 @@ test('a quiz opens by itself after enough code, from that code alone, and not ag
       reason: 'answer',
     })
     // The offer runs after the turn, unawaited: let it settle.
-    for (let n = 0; n < 5000; n += 1) await Promise.resolve()
+    await settle()
   }
 
   await write('/src/a.ts', 'const small = 1')

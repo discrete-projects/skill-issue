@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Issue: a Claude Code mod that quizzes you on the code it wrote</title>
+<meta name="description" content="Skill Issue is a Claude Code mod that opens a short quiz on the code Claude just wrote for you, with explainers, official documentation links and a permanent score.">
+<style>
+  :root {
+    --bg: #0f1012; --panel: #17181b; --line: #2a2c31; --text: #d9d8d2; --dim: #8b8c88;
+    --accent: #e6b450; --good: #7fc08a; --bad: #e07a6c;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f3ec; --panel: #fffdf7; --line: #d9d5c8; --text: #1d1d1b; --dim: #6a6a64;
+      --accent: #8a5d00; --good: #2f7d43; --bad: #b3402f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.65 var(--mono);
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 0 20px 96px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  a:focus-visible, pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  h1, h2, h3, p { margin: 0; }
+  .dim { color: var(--dim); }
+
+  .hero {
+    display: grid; grid-template-columns: auto 1fr; gap: 48px; align-items: center;
+    padding: 72px 0 56px;
+  }
+  .figure {
+    margin: 0; color: var(--accent); font: 9px/1 var(--mono); white-space: pre;
+    user-select: none;
+  }
+  .hero > div { min-width: 0; }
+  .tag { color: var(--dim); font-size: 14px; letter-spacing: 0.08em; }
+  h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.05; letter-spacing: 0.04em; margin: 10px 0 18px; }
+  .lede { font-size: 19px; line-height: 1.5; text-wrap: balance; }
+  .sub { margin-top: 14px; color: var(--dim); max-width: 46ch; }
+
+  .install { margin-top: 28px; }
+  .install .label { font-size: 13px; color: var(--dim); margin-bottom: 6px; }
+  pre.cmd {
+    margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 6px; overflow-x: auto; font: 14px/1.5 var(--mono); user-select: all;
+  }
+  pre.cmd::before { content: "> "; color: var(--accent); user-select: none; }
+
+  section { padding: 44px 0 0; }
+  h2 { font-size: 14px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent); margin-bottom: 18px; }
+
+  .pane {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 20px 22px; font-size: 14px; line-height: 1.6; overflow-x: auto;
+  }
+  .pane .bar { display: flex; justify-content: space-between; color: var(--dim); margin-bottom: 14px; gap: 16px; }
+  .pane .bar span:first-child { white-space: nowrap; }
+  .pane p + p, .pane ul + p, .pane p + ul { margin-top: 12px; }
+  .pane ul { list-style: none; margin: 0; padding: 0; }
+  .good { color: var(--good); } .bad { color: var(--bad); }
+  .pane .btn { color: var(--accent); }
+  .caption { margin-top: 10px; font-size: 13px; color: var(--dim); }
+
+  .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; background: var(--panel); }
+  .card h3 { font-size: 15px; margin-bottom: 6px; }
+  .card p { font-size: 14px; color: var(--dim); }
+  .card code, p code, li code { color: var(--text); background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; font-size: 0.93em; }
+
+  .quotes { display: grid; gap: 22px; }
+  blockquote { margin: 0; padding-left: 18px; border-left: 2px solid var(--accent); }
+  blockquote p { font-size: 15px; }
+  blockquote footer { margin-top: 6px; font-size: 13px; color: var(--dim); }
+
+  .notes { margin: 0; padding-left: 20px; font-size: 14px; color: var(--dim); }
+  .notes li + li { margin-top: 8px; }
+  .keys { font-size: 14px; color: var(--dim); }
+  .keys kbd { font: inherit; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; background: var(--panel); }
+
+  .end { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); display: flex; gap: 20px; flex-wrap: wrap; justify-content: space-between; }
+
+  @media (max-width: 720px) {
+    .hero { grid-template-columns: 1fr; gap: 28px; padding: 44px 0 36px; }
+    .figure { font-size: 6px; }
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="hero">
+    <pre class="figure" role="img" aria-label="A figure in a tall pointed dunce cap, drawn in text characters">       =--
+       =-::
+       =-:::
+      =--:..
+     +=-::..
+     +=-::..:
+    +==-:..::
+    +=-::..::
+   +=-:::..:::
+   +=-:::...::
+  ++=-::...:::
+  +=--::::::::
+ +==---:::.::::
+*+=---:::..::::
+*++++++=--:::::
+ ***+===----:-=
+ +*++====-====
+  **+=--=---+
+   #*+------
+     ++=-::::
+     ++=-:::::::
+    ====-:--:::::
+   ++===-----:::::
+   ==+==---===-::::
+  +==++==---+*+-:::
+  +=+++==--=*#*-:::
+ +=+**+=----+#*=-::
+ ==+#*+=-:::=*#=-:::
+ =+*#+=---::=*#=-:::
++=+*#+==--::=**==-::
+ ==+*+++=---=**=-:::
+ ==-+==+++=--+*+=-::
+ +++*+==++===+*+=-:.
+ #*****+**+++*+=--::
+  #*****###*+++=--::
+     **+++**++=-----
+      +++== *++--====
+     +++=-- ++=---==+
+     +++=-- +==-:=+++
+     +===-- +==-:-+++
+     +===-::+==-:-=
+      ++=--:-+=:::-
+      *+=-:::+=:::::
+       ++=-::+=-::::
+        +=--:-+=-::=+
+        *+=-::+=-::-#
+         +==---+=-::
+         ----:-+=-:::
+       ===-----===-:::
+    *+++**+     ------
+    +++       -:::----
+            -----::::</pre>
+    <div>
+      <p class="tag">A MOD FOR CLAUDE CODE</p>
+      <h1>SKILL ISSUE</h1>
+      <p class="lede">Claude wrote the code. Do you understand it?</p>
+      <p class="sub">Skill Issue opens a short quiz beside your chat on the code that was just built, explains every answer, and keeps score so you can watch yourself improve.</p>
+      <div class="install">
+        <p class="label">Install, at the prompt of a Claude Code terminal session:</p>
+        <pre class="cmd" tabindex="0">/plugin install skill-issue --marketplace discrete-projects/skill-issue</pre>
+      </div>
+    </div>
+  </header>
+
+  <section aria-labelledby="looks">
+    <h2 id="looks">What it looks like</h2>
+    <div class="pane" role="img" aria-label="Illustration of the quiz pane after a question has been answered">
+      <div class="bar"><span>Skill Issue</span><span>Question 2 of 5 · map iteration order</span></div>
+      <p>In the cache's <code>get()</code>, why is the key deleted and then set again instead of left in place?</p>
+      <ul>
+        <li class="dim">&nbsp; To refresh the entry's expiry time</li>
+        <li class="good">✓ To move it to the end of the Map's insertion order, marking it most recently used</li>
+        <li class="bad">✗ Because Map entries are immutable once written</li>
+        <li class="dim">&nbsp; To release the old value for garbage collection</li>
+      </ul>
+      <p class="bad"><strong>Not quite</strong></p>
+      <p>A Map iterates in insertion order, and setting an existing key keeps its old position. Deleting first puts the key at the end, so the first key is always the least recently used one and eviction is a single step. Map entries are not immutable: a plain <code>set()</code> would overwrite the value fine.</p>
+      <p>Learn more: <a href="https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map">Map (MDN)</a></p>
+      <p class="btn">[ Next ]</p>
+    </div>
+    <p class="caption">An illustration of the pane, not a screenshot. The questions are written from your own code.</p>
+  </section>
+
+  <section aria-labelledby="does">
+    <h2 id="does">What it does</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Opens by itself</h3>
+        <p>After about 50 lines of real code, and at most once every 20 minutes, a quiz of up to five questions appears. Docs, config and lock files don't count, and trivial work is skipped.</p>
+      </div>
+      <div class="card">
+        <h3>Or on demand</h3>
+        <p><code>/skill-issue</code> writes a longer quiz over the whole conversation. Add a topic to focus it: <code>/skill-issue error handling</code>.</p>
+      </div>
+      <div class="card">
+        <h3>Explains, with sources</h3>
+        <p>Every answer gets a short explainer and a link to official documentation. Each link is fetched before it is shown, and one that doesn't respond is replaced by a search hint.</p>
+      </div>
+      <div class="card">
+        <h3>One question of fundamentals</h3>
+        <p>Every quiz asks for at least one language-agnostic computer science question about a concept your code relies on.</p>
+      </div>
+      <div class="card">
+        <h3>Keeps score</h3>
+        <p><code>/skill-issue progress</code> shows your record across sessions: overall score, your last five quizzes against the five before, and your weakest topics.</p>
+      </div>
+      <div class="card">
+        <h3>Builds a study guide</h3>
+        <p>Every question you miss is kept with its topic, the right answer, the explainer and its link, newest first.</p>
+      </div>
+    </div>
+    <p class="keys" style="margin-top:18px">In the pane: <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>n</kbd> next · <kbd>r</kbd> retake · <kbd>p</kbd> progress · <kbd>b</kbd> back · <kbd>c</kbd> close</p>
+  </section>
+
+  <section aria-labelledby="why">
+    <h2 id="why">The worry is 2,400 years old</h2>
+    <div class="quotes">
+      <blockquote>
+        <p>This discovery of yours will create forgetfulness in the learners' souls, because they will not use their memories.</p>
+        <footer>Plato, <cite>Phaedrus</cite>, on the invention of writing (trans. Jowett)</footer>
+      </blockquote>
+      <blockquote>
+        <p>If I have a book that understands for me… I need not trouble myself at all.</p>
+        <footer>Immanuel Kant, <cite>What Is Enlightenment?</cite>, 1784</footer>
+      </blockquote>
+      <blockquote>
+        <p>Thoughtless creatures at the mercy of every gadget which is technically possible.</p>
+        <footer>Hannah Arendt, <cite>The Human Condition</cite>, 1958</footer>
+      </blockquote>
+    </div>
+    <p class="sub" style="max-width:none;margin-top:22px">In 1983 the psychologist Lisanne Bainbridge described the irony of automation: the more a task is automated, the less practice its operator gets at the skill needed to take over when the automation fails. Skill Issue is a few minutes of that practice.</p>
+  </section>
+
+  <section aria-labelledby="cost">
+    <h2 id="cost">What it costs, and what it can't promise</h2>
+    <ul class="notes">
+      <li>Automatic quizzes are written by Haiku from the recently written code only: roughly 3,000 to 9,000 tokens each. The on-demand quiz reads the whole conversation on your session's model. Each quiz reports its token count.</li>
+      <li>Questions and explainers are written by a model and can be wrong. The linked documentation is the authority.</li>
+      <li>The computer science question is requested of the model, not enforced.</li>
+      <li>Your score and study guide are stored on your own machine, in Claude Code's configuration folder.</li>
+    </ul>
+  </section>
+
+  <footer class="end">
+    <span>Skill Issue is an independent project, not made by Anthropic.</span>
+    <a href="https://github.com/discrete-projects/skill-issue">Source on GitHub</a>
+  </footer>
+</main>
+</body>
+</html>
