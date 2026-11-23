@@ -48,7 +48,8 @@ test('a quiz is taken, scored and explained', async ($, on) => {
   on('command.register', () => ({ value: { command: 'skill-issue' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('clock.now', () => ({ value: 1_000_000_000 }))
+  // A clock that stands still: link checks answer before their timeout.
+  mock.clock(on, { now: 1_000_000_000 })
   on('http.fetch', FETCH)
   on('ui.status', () => ({ value: undefined }))
   let kept: { quizzes: unknown[]; missed: { topic: string }[] } | undefined
@@ -225,4 +226,37 @@ test('a quiz opens by itself after enough code, from that code alone, and not ag
   await write('/src/c.ts', 'c'.repeat(2500))
   await turn()
   expect(forks).toBe(1) // inside the cooldown
+})
+
+test('a learn-more link that answers too slowly is dropped, not waited on', async ($, on) => {
+  const clock = mock.clock(on)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.toast', () => ({ value: undefined }))
+  on('http.fetch', async () => {
+    await clock.sleep(60_000)
+
+    return { value: { status: 200, ok: true, headers: {}, text: '' } }
+  })
+  on('model.fork', () => ({
+    value: {
+      isAnswered: true,
+      text: REPLY,
+      usage: {
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    },
+  }))
+
+  await $.command.run(RUN)
+  await clock.advance(3000)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'option-0' })
+  expect(
+    await ui.find({ type: 'Markdown', text: /search the official docs for "Map"/ }),
+  ).toBeDefined()
+  await ui.unmount()
 })

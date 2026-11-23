@@ -4,6 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Learn, Missed, Progress, Question, Quiz } from '../types'
 
 const PANE = 'skill-issue'
+// Columns of space between the pane's left edge and every view: about 20px.
+const PAD = 2
 const EMPTY: Quiz = {
   status: 'idle',
   questions: [],
@@ -44,6 +46,9 @@ const COOLDOWN_MS = 20 * 60_000
 const DIGEST_CHARS = 24_000
 // The small model that writes automatic quizzes from the digest alone.
 const AUTO_MODEL = 'haiku'
+// How long a learn-more link gets to answer before it counts as dead, so one
+// slow documentation site cannot hold the whole quiz back.
+const LINK_TIMEOUT_MS = 3000
 // Edits to these teach nothing: docs, config, data, lock files.
 const NOT_CODE =
   /\.(mdx?|txt|json[c5]?|ya?ml|toml|lock|csv|tsv|svg|ini|cfg|conf|log|env)$|(^|\/)\.env|(^|\/)(package-lock|pnpm-lock|yarn\.lock)/i
@@ -132,10 +137,16 @@ async function verified($: EngineInterface, questions: Question[]) {
     questions.map(async (one): Promise<Question> => {
       const url = one.learn?.url
       if (!one.learn || !url) return one
-      const isReachable = await $.http
-        .fetch(url)
-        .then(reply => reply.ok)
-        .catch(() => false)
+      const isReachable = await Promise.race([
+        $.http
+          .fetch(url)
+          .then(reply => reply.ok)
+          .catch(() => false),
+        $.clock.sleep(LINK_TIMEOUT_MS).then(
+          () => false,
+          () => false,
+        ),
+      ])
 
       return isReachable ? one : { ...one, learn: { title: one.learn.title } }
     }),
@@ -369,6 +380,8 @@ export const register: Register = on => {
 
     return ran
   })
+    // The count is bookkeeping: if it fails, the edit itself still goes through.
+    .catch(($, e, next) => next(e))
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
@@ -409,7 +422,7 @@ export const register: Register = on => {
         .slice(0, 6)
 
       return (
-        <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column" gap={1} paddingLeft={PAD}>
           <Text weight="bold">Progress</Text>
           {runs.length === 0 ? (
             <Text dimColor>No finished quizzes yet.</Text>
@@ -467,7 +480,7 @@ export const register: Register = on => {
 
     if (state.status !== 'ready') {
       return (
-        <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column" gap={1} paddingLeft={PAD}>
           <Text dimColor={state.status !== 'error'}>
             {state.status === 'loading'
               ? 'Writing your quiz…'
@@ -489,7 +502,7 @@ export const register: Register = on => {
       const right = score(state)
 
       return (
-        <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column" gap={1} paddingLeft={PAD}>
           <Text weight="bold">
             Score: {right}/{questions.length} ({percent(right, questions.length)}%)
           </Text>
@@ -537,7 +550,7 @@ export const register: Register = on => {
 
     if (pick === undefined) {
       return (
-        <Box flexDirection="column" gap={1}>
+        <Box flexDirection="column" gap={1} paddingLeft={PAD}>
           {header}
           <Markdown text={question.q} />
           <Box flexDirection="column">
@@ -566,7 +579,7 @@ export const register: Register = on => {
     const isRight = pick === question.answer
 
     return (
-      <Box flexDirection="column" gap={1}>
+      <Box flexDirection="column" gap={1} paddingLeft={PAD}>
         {header}
         <Markdown text={question.q} />
         <Box flexDirection="column">
