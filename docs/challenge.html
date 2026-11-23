@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skill Issue challenge</title>
+<meta name="description" content="A friend took a Skill Issue quiz on code Claude wrote for them. Can you beat their score?">
+<meta name="robots" content="noindex">
+<style>
+  :root {
+    --bg: #0f1012; --panel: #17181b; --line: #2a2c31; --text: #d9d8d2; --dim: #8b8c88;
+    --accent: #e6b450; --hat: #d4553c; --good: #7fc08a; --bad: #e07a6c;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f5f3ec; --panel: #fffdf7; --line: #d9d5c8; --text: #1d1d1b; --dim: #6a6a64;
+      --accent: #8a5d00; --hat: #b13a24; --good: #2f7d43; --bad: #b3402f;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 var(--mono); }
+  main { max-width: 720px; margin: 0 auto; padding: 40px 20px 80px; display: flex; flex-direction: column; gap: 28px; }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  h1, p { margin: 0; }
+  .dim { color: var(--dim); }
+
+  .top { display: flex; gap: 20px; align-items: center; }
+  .top img { width: 84px; height: auto; border-radius: 6px; flex: none; }
+  .top > div { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+  .brand { color: var(--hat); font-weight: 700; letter-spacing: .14em; font-size: 13px; }
+  h1 { font-size: clamp(22px, 4.5vw, 30px); line-height: 1.2; text-wrap: balance; }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .meta { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--dim); }
+  .q { font-size: 17px; }
+  .q p + p, .why p + p { margin-top: 10px; }
+  code { background: color-mix(in srgb, var(--text) 9%, transparent); padding: 1px 5px; border-radius: 4px; font: inherit; font-size: .92em; }
+  pre { margin: 10px 0 0; padding: 12px 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; font-size: 14px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+
+  .options { display: flex; flex-direction: column; gap: 8px; }
+  .options button { text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 14px; cursor: pointer; display: flex; gap: 12px; }
+  .options button:hover:not(:disabled) { border-color: var(--accent); }
+  .options button:disabled { cursor: default; }
+  .options .key { color: var(--dim); flex: none; }
+  .options .right { border-color: var(--good); color: var(--good); }
+  .options .wrong { border-color: var(--bad); color: var(--bad); }
+  .verdict { font-weight: 700; }
+  .verdict.good { color: var(--good); } .verdict.bad { color: var(--bad); }
+  .why { color: var(--text); }
+
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn { font: inherit; font-weight: 700; color: var(--bg); background: var(--text); border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  .btn.quiet { color: var(--text); background: transparent; border: 1px solid var(--line); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .score { font-size: clamp(30px, 7vw, 44px); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .grid { font-size: 22px; letter-spacing: 2px; }
+  .install { font-size: 14px; }
+  .install pre { white-space: pre-wrap; word-break: break-all; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <img src="gnome.png" width="280" height="350" alt="A garden gnome in a tall red hat, fishing">
+    <div>
+      <span class="brand">SKILL ISSUE</span>
+      <h1 id="headline">A friend sent you a quiz.</h1>
+      <p class="dim" id="sub">Claude wrote some code for them, then quizzed them on it.</p>
+    </div>
+  </header>
+
+  <section class="card" id="quiz" hidden aria-live="polite">
+    <div class="meta"><span id="count"></span><span id="topic"></span></div>
+    <div class="q" id="question"></div>
+    <div class="options" id="options"></div>
+    <div id="answer" hidden>
+      <p class="verdict" id="verdict"></p>
+      <div class="why" id="why"></div>
+      <p id="learn" hidden></p>
+    </div>
+    <div class="actions"><button class="btn" id="next" hidden>Next</button></div>
+  </section>
+
+  <section class="card" id="done" hidden>
+    <p class="dim">Your score</p>
+    <p class="score" id="final"></p>
+    <p class="grid" id="grid" aria-label="Your answers, green right and red wrong"></p>
+    <p id="against"></p>
+    <div class="actions">
+      <button class="btn" id="copy">Copy result</button>
+      <button class="btn quiet" id="again">Try again</button>
+    </div>
+    <p class="dim" id="copied" role="status"></p>
+  </section>
+
+  <section class="card" id="broken" hidden>
+    <p>This challenge link is incomplete. Ask your friend to copy it again from the Skill Issue pane with <code>f</code>.</p>
+  </section>
+
+  <section class="install dim">
+    <p>Skill Issue is a Claude Code mod that quizzes you on the code Claude writes for you. To get your own quizzes, run this at a Claude Code prompt:</p>
+    <pre><code>/plugin install skill-issue --marketplace discrete-projects/skill-issue</code></pre>
+    <p><a href="./">About Skill Issue</a></p>
+  </section>
+</main>
+
+<script>
+// The quiz comes in the link after #, as the mod writes it: "j" then base64url
+// JSON {v, s: [right, total], q: [[question, options, answer, why, topic, title, url]]}.
+// Everything in it is drawn as text, never as HTML: a link can say anything.
+const $ = id => document.getElementById(id)
+
+function decode(hash) {
+  if (!hash.startsWith('#j')) return null
+  try {
+    const b64 = hash.slice(2).replace(/-/g, '+').replace(/_/g, '/')
+    const bytes = Uint8Array.from(atob(b64), ch => ch.charCodeAt(0))
+    const data = JSON.parse(new TextDecoder().decode(bytes))
+    const questions = (data.q || []).filter(one =>
+      Array.isArray(one) && typeof one[0] === 'string' && Array.isArray(one[1]) &&
+      one[1].length >= 2 && Number.isInteger(one[2]) && one[2] >= 0 && one[2] < one[1].length)
+    if (questions.length === 0) return null
+    const [right, total] = Array.isArray(data.s) ? data.s.map(Number) : []
+    return { questions, them: Number.isFinite(right) && total === questions.length ? right : null }
+  } catch { return null }
+}
+
+// Paragraphs, ``` code blocks and `inline code`; nothing else.
+function prose(el, text) {
+  el.replaceChildren()
+  String(text).split(/```[^\n]*\n?/).forEach((part, n) => {
+    if (n % 2) {
+      const pre = document.createElement('pre'), code = document.createElement('code')
+      code.textContent = part.replace(/\n$/, ''); pre.append(code); el.append(pre); return
+    }
+    part.split(/\n{2,}/).filter(p => p.trim()).forEach(p => {
+      const para = document.createElement('p')
+      p.split('`').forEach((bit, k) => {
+        if (k % 2) { const c = document.createElement('code'); c.textContent = bit; para.append(c) }
+        else para.append(bit)
+      })
+      el.append(para)
+    })
+  })
+}
+
+const quiz = decode(location.hash)
+let i = 0, picks = []
+
+function show() {
+  const one = quiz.questions[i]
+  const [q, options, answer, why, topic, title, url] = one
+  $('count').textContent = `Question ${i + 1} of ${quiz.questions.length}`
+  $('topic').textContent = topic || ''
+  prose($('question'), q)
+  $('answer').hidden = true; $('next').hidden = true
+  $('options').replaceChildren(...options.map((text, n) => {
+    const b = document.createElement('button')
+    const key = document.createElement('span'); key.className = 'key'; key.textContent = n + 1
+    const label = document.createElement('span'); label.textContent = text
+    b.append(key, label)
+    b.onclick = () => pick(n)
+    return b
+  }))
+  $('options').firstChild.focus({ preventScroll: true })
+}
+
+function pick(n) {
+  if (picks.length > i) return
+  const [, , answer, why, , title, url] = quiz.questions[i]
+  picks.push(n)
+  ;[...$('options').children].forEach((b, k) => {
+    b.disabled = true
+    if (k === answer) b.classList.add('right')
+    else if (k === n) b.classList.add('wrong')
+  })
+  const isRight = n === answer
+  $('verdict').textContent = isRight ? 'Correct' : 'Not quite'
+  $('verdict').className = 'verdict ' + (isRight ? 'good' : 'bad')
+  prose($('why'), why || '')
+  const learn = $('learn')
+  learn.replaceChildren()
+  learn.hidden = true
+  if (typeof url === 'string' && /^https:\/\//.test(url)) {
+    const a = document.createElement('a')
+    a.href = url; a.rel = 'noopener noreferrer'; a.target = '_blank'
+    a.textContent = `Learn more: ${title || url}`
+    learn.append(a); learn.hidden = false
+  }
+  $('answer').hidden = false
+  $('next').hidden = false
+  $('next').textContent = i + 1 < quiz.questions.length ? 'Next' : 'See your score'
+  $('next').focus({ preventScroll: true })
+}
+
+function finish() {
+  const total = quiz.questions.length
+  const mine = picks.filter((p, n) => p === quiz.questions[n][2]).length
+  $('quiz').hidden = true; $('done').hidden = false
+  $('final').textContent = `${mine}/${total}`
+  const grid = picks.map((p, n) => (p === quiz.questions[n][2] ? '🟩' : '🟥')).join('')
+  $('grid').textContent = grid
+  const them = quiz.them
+  $('against').textContent = them === null ? '' :
+    mine > them ? `You beat your friend's ${them}/${total}.` :
+    mine === them ? `A tie with your friend's ${them}/${total}.` :
+    `Your friend got ${them}/${total}. Skill issue.`
+  const result = `Skill Issue challenge: ${mine}/${total}` + (them === null ? '' : ` (my friend got ${them}/${total})`) + `\n${grid}`
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(result); $('copied').textContent = 'Copied.' }
+    catch { $('copied').textContent = result }
+  }
+}
+
+if (!quiz) {
+  $('broken').hidden = false
+  $('headline').textContent = 'This quiz did not come through.'
+  $('sub').hidden = true
+} else {
+  const n = quiz.questions.length
+  $('headline').textContent = quiz.them === null
+    ? `A friend sent you a ${n}-question quiz.`
+    : `A friend got ${quiz.them}/${n}. Your turn.`
+  $('quiz').hidden = false
+  show()
+  $('next').onclick = () => { i += 1; i < quiz.questions.length ? show() : finish() }
+  $('again').onclick = () => { i = 0; picks = []; $('done').hidden = true; $('quiz').hidden = false; $('copied').textContent = ''; show() }
+  document.addEventListener('keydown', e => {
+    if ($('quiz').hidden || e.metaKey || e.ctrlKey || e.altKey) return
+    const n = Number(e.key)
+    if (n >= 1 && n <= quiz.questions[i][1].length) pick(n - 1)
+    else if ((e.key === 'n' || e.key === 'Enter') && !$('next').hidden && document.activeElement !== $('next')) $('next').click()
+  })
+}
+</script>
+</body>
+</html>

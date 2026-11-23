@@ -51,7 +51,18 @@ test('a quiz is taken, scored and explained', async ($, on) => {
   // A clock that stands still: link checks answer before their timeout.
   mock.clock(on, { now: 1_000_000_000 })
   on('http.fetch', FETCH)
-  on('ui.status', () => ({ value: undefined }))
+  let status = ''
+  on('ui.status', (_, e) => {
+    status = e.text
+
+    return { value: undefined }
+  })
+  let copied = ''
+  on('ui.copy', (_, e) => {
+    copied = e.text
+
+    return { value: { isCopied: true } }
+  })
   let kept: { quizzes: unknown[]; missed: { topic: string }[] } | undefined
   on('store.get', () => ({ value: undefined }))
   on('store.set', (_, e) => {
@@ -84,7 +95,7 @@ test('a quiz is taken, scored and explained', async ($, on) => {
     const ui = await $.ui.mount({ ...PANE, surface })
     if (surface === 'terminal') {
       // A new quiz opens on its start screen, with the logo.
-      expect(await ui.find({ type: 'Text', text: /^SKILL ISSUE$/ })).toBeDefined()
+      expect(await ui.find({ type: 'Text', text: /^█▀▀ █▄▀ █ █/ })).toBeDefined()
       await ui.press({ key: 'start' })
     }
 
@@ -109,6 +120,21 @@ test('a quiz is taken, scored and explained', async ($, on) => {
       'Score: 1/2 (50%)',
     )
     expect(await ui.find({ type: 'Markdown', text: /Because b/ })).toBeDefined()
+    expect(status).toBe('[SKILL ISSUE 50%]')
+
+    // The score card shares the result and never the questions.
+    await ui.press({ key: 'share' })
+    expect(copied).toBe('Skill Issue 1/2\n🟥🟩')
+    // The challenge link carries the whole quiz and the score to beat.
+    await ui.press({ key: 'friend' })
+    const link = copied.match(/challenge\.html#j(\S+)$/)?.[1] ?? ''
+    const sent = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.from(atob(link.replace(/-/g, '+').replace(/_/g, '/')), ch => ch.charCodeAt(0)),
+      ),
+    )
+    expect(sent.s).toEqual([1, 2])
+    expect(sent.q[0]).toEqual(['Q one?', ['a', 'b'], 1, 'Because b.', 'hash maps', 'Map', 'https://docs.example/map'])
 
     // Recorded once, however often it is retaken or redrawn.
     await ui.press({ key: 'progress' })
@@ -165,7 +191,7 @@ test('an unanswered fork says why', async ($, on) => {
     expect(
       await ui.find({ type: 'Text', text: /nothing has been built in this session yet/ }),
     ).toBeDefined()
-    expect(await ui.find({ type: 'Text', text: /^SKILL ISSUE$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /^█▀▀ █▄▀ █ █/ })).toBeDefined()
     await ui.unmount()
   }
 })

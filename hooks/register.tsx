@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
 import type { Learn, Missed, Progress, Question, Quiz } from '../types'
 
@@ -270,7 +270,9 @@ async function record($: EngineInterface) {
       missed: [...missed, ...held.missed].slice(0, MAX_MISSED),
     }
   })
-  await $.store.set(STORE_KEY, await read($, progress))
+  const held = await read($, progress)
+  await $.store.set(STORE_KEY, held)
+  $.ui.status(tag(held, at))
 }
 
 // What the store holds was written by an earlier version or edited by hand.
@@ -341,25 +343,113 @@ const cell = ({ Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Text
   if (bottom) return <Text color={bottom}>▄</Text>
   return ' '
 }
-const logo = ({ Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>) => (
-  <Box flexDirection="column">
-    {Array.from({ length: GNOME.length / 2 }, (_, row) => (
-      <Text>
-        {Array.from({ length: GNOME[0]!.length / 6 }, (_, col) => (
-          cell({ Text }, row, col)
+// The name in two rows of block letters, the colour of the hat. A pane too
+// narrow for it gets the name in plain bold.
+const WORDMARK = [
+  '█▀▀ █▄▀ █ █   █     █ █▀▀ █▀▀ █ █ █▀▀',
+  '▄▄█ █ █ █ █▄▄ █▄▄   █ ▄▄█ ▄▄█ █▄█ ██▄',
+]
+const HAT = '#c8442f'
+const logo = (
+  { Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>,
+  columns: number,
+) => {
+  const wide = columns >= PAD + WORDMARK[0]!.length
+  const gnomeWidth = GNOME[0]!.length / 6
+
+  return (
+    <Box flexDirection="column" marginBottom={1}>
+      <Box
+        flexDirection="column"
+        paddingLeft={wide ? Math.floor((WORDMARK[0]!.length - gnomeWidth) / 2) : 0}
+      >
+        {Array.from({ length: GNOME.length / 2 }, (_, row) => (
+          <Text>
+            {Array.from({ length: gnomeWidth }, (_, col) => cell({ Text }, row, col))}
+          </Text>
         ))}
-      </Text>
-    ))}
-    <Text> </Text>
-    <Text weight="bold">SKILL ISSUE</Text>
-  </Box>
-)
+      </Box>
+      <Text> </Text>
+      {wide ? (
+        WORDMARK.map(line => (
+          <Text color={HAT} weight="bold">
+            {line}
+          </Text>
+        ))
+      ) : (
+        <Text color={HAT} weight="bold">
+          SKILL ISSUE
+        </Text>
+      )}
+    </Box>
+  )
+}
 
 const average = (runs: Progress['quizzes']) =>
   percent(
     runs.reduce((sum, run) => sum + run.right, 0),
     runs.reduce((sum, run) => sum + run.total, 0),
   )
+
+const DAY = 86_400_000
+// Days since the epoch in local time, so a streak turns over at midnight.
+const dayOf = (at: number) => Math.floor((at - new Date(at).getTimezoneOffset() * 60_000) / DAY)
+
+// Days in a row, up to the given time, with at least one quiz taken.
+function streak(runs: Progress['quizzes'], now: number) {
+  const days = new Set(runs.map(run => dayOf(run.at)))
+  let day = dayOf(now)
+  if (!days.has(day)) day -= 1 // today's quiz may still come
+  let count = 0
+  while (days.has(day)) {
+    count += 1
+    day -= 1
+  }
+  return count
+}
+
+// The status line: overall score, the trend of the last 5 quizzes against the
+// 5 before, and the streak once it is more than a day.
+function tag(held: Progress, now: number) {
+  const runs = held.quizzes
+  if (runs.length === 0) return '[SKILL ISSUE]'
+  const last = average(runs.slice(-5))
+  const before = runs.length > 5 ? average(runs.slice(-10, -5)) : last
+  const arrow = last > before ? ' ↑' : last < before ? ' ↓' : ''
+  const days = streak(runs, now)
+  return `[SKILL ISSUE ${average(runs)}%${arrow}${days > 1 ? ` 🔥${days}` : ''}]`
+}
+
+const grid = (state: Quiz) =>
+  state.questions.map((one, n) => (state.answers[n] === one.answer ? '🟩' : '🟥')).join('')
+
+// Where a friend takes a quiz sent to them. The quiz rides in the part after
+// #, which the browser never sends to the server.
+const CHALLENGE_PAGE = 'https://discrete-projects.github.io/skill-issue/challenge.html'
+
+// The quiz and its score, packed into a link as base64url JSON. The "j" up
+// front names the format, so a later one can be told apart.
+async function challenge(state: Quiz) {
+  const data = {
+    v: 1,
+    s: [score(state), state.questions.length],
+    q: state.questions.map(one => [
+      one.q,
+      one.options,
+      one.answer,
+      one.why,
+      one.topic,
+      one.learn?.title ?? '',
+      one.learn?.url ?? '',
+    ]),
+  }
+  // ponytail: not compressed (the sandbox has no CompressionStream); 9 questions make a link of about 10KB
+  const bytes = new TextEncoder().encode(JSON.stringify(data))
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  const packed = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return `${CHALLENGE_PAGE}#j${packed}`
+}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
@@ -368,9 +458,10 @@ export const register: Register = on => {
       description: 'Quiz me on the code built in this session, or show my progress',
       argumentHint: '[progress | what to focus on]',
     })
-    $.ui.status('[SKILL ISSUE]')
     const saved = stored(await $.store.get(STORE_KEY))
     if (saved) await update($, progress, () => saved)
+    const now = await $.clock.now().catch(() => 0)
+    $.ui.status(tag(await read($, progress), now))
 
     return next(e)
   })
@@ -534,7 +625,7 @@ export const register: Register = on => {
               : (state.error ?? 'Run /skill-issue after building something.')}
           </Text>
           {/* Under the message: the art is tall and a short pane must not cut the message off. */}
-          {logo({ Box, Text })}
+          {logo({ Box, Text }, e.props.bodyColumns)}
           {state.status !== 'loading' && progressButton}
         </Box>
       )
@@ -544,7 +635,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" gap={1} paddingLeft={PAD}>
           <Text>{questions.length} questions on what was just built.</Text>
-          {logo({ Box, Text })}
+          {logo({ Box, Text }, e.props.bodyColumns)}
           <Box gap={2}>
             <Button key="start" hotkey="s" onPress={show('quiz')}>
               Start
@@ -559,6 +650,13 @@ export const register: Register = on => {
     const question = questions[i]
     if (!question) {
       const right = score(state)
+      const held = await read($, progress)
+      const days = streak(held.quizzes, held.quizzes.at(-1)?.at ?? 0)
+      const card = `Skill Issue ${right}/${questions.length}${days > 1 ? ` 🔥${days}` : ''}\n${grid(state)}`
+      const copy = async (surface: RenderSurface, text: string, done: string) => {
+        const copied = await $.ui.copy({ text, surface })
+        $.ui.toast(copied.isCopied ? done : `Could not copy: ${copied.reason}`)
+      }
 
       return (
         <Box flexDirection="column" gap={1} paddingLeft={PAD}>
@@ -592,9 +690,28 @@ export const register: Register = on => {
             >
               Retake
             </Button>
+            <Button key="share" hotkey="x" onPress={press => copy(press.surface, card, 'Score copied.')}>
+              Copy score
+            </Button>
+            <Button
+              key="friend"
+              hotkey="f"
+              onPress={async press =>
+                copy(
+                  press.surface,
+                  `I got ${right}/${questions.length} on a Skill Issue quiz about code Claude just wrote for me. Beat that: ${await challenge(state)}`,
+                  'Challenge link copied. Send it to a friend.',
+                )
+              }
+            >
+              Send to a friend
+            </Button>
             {progressButton}
             {closeButton}
           </Box>
+          <Text dimColor>
+            Send to a friend puts all {questions.length} questions in the link, and they may quote your code.
+          </Text>
         </Box>
       )
     }
