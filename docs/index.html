@@ -72,6 +72,8 @@
   .card p { font-size: 14px; color: var(--dim); }
   .card code, p code, li code { color: var(--text); background: color-mix(in srgb, var(--line) 55%, transparent); padding: 1px 5px; border-radius: 4px; font-size: 0.93em; }
 
+  .card-sample { margin: 12px 0 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 14px/1.5 var(--mono); white-space: pre-wrap; }
+
   .quotes { display: grid; gap: 22px; }
   blockquote { margin: 0; padding-left: 18px; border-left: 2px solid var(--accent); }
   blockquote p { font-size: 15px; }
@@ -99,7 +101,7 @@
       <p class="tag">A MOD FOR CLAUDE CODE</p>
       <h1>SKILL ISSUE</h1>
       <p class="lede">Claude wrote the code. Do you understand it?</p>
-      <p class="sub">Skill Issue opens a short quiz beside your chat on the code that was just built, explains every answer, and keeps score so you can watch yourself improve.</p>
+      <p class="sub">Skill Issue opens a short quiz beside your chat on the code that was just built, explains every answer, and keeps score so you can watch yourself improve. Then send the quiz to a friend and see who understood it better.</p>
       <div class="install">
         <p class="label">Install, at the prompt of a Claude Code terminal session:</p>
         <pre class="cmd" tabindex="0">/plugin install skill-issue --marketplace discrete-projects/skill-issue</pre>
@@ -153,8 +155,33 @@
         <h3>Builds a study guide</h3>
         <p>Every question you miss is kept with its topic, the right answer, the explainer and its link, newest first.</p>
       </div>
+      <div class="card">
+        <h3>Score in your status line</h3>
+        <p>Your overall score, whether it is rising and your daily streak, always in view: <code>[SKILL ISSUE 78% ↑ 🔥4]</code>.</p>
+      </div>
+      <div class="card">
+        <h3>Send it to a friend</h3>
+        <p>Press <code>f</code> to copy a link to the same quiz with your score to beat. Your friend takes it in a browser, with nothing to install, and gets a result to send back.</p>
+      </div>
     </div>
     <p class="keys" style="margin-top:18px">In the pane: <kbd>s</kbd> start · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>n</kbd> next · <kbd>r</kbd> retake · <kbd>x</kbd> copy score · <kbd>f</kbd> send to a friend · <kbd>p</kbd> progress · <kbd>b</kbd> back · <kbd>c</kbd> close</p>
+  </section>
+
+  <section aria-labelledby="share">
+    <h2 id="share">Share the damage</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Copy your score</h3>
+        <p>Press <code>x</code> on the score screen. The card holds your score, streak and answers, never the questions:</p>
+        <pre class="card-sample">Skill Issue 7/9 🔥4
+🟩🟩🟥🟩🟩🟩🟥🟩🟩</pre>
+      </div>
+      <div class="card">
+        <h3>Challenge a friend</h3>
+        <p>Press <code>f</code>. Your friend opens the link, answers the same questions with the same explainers, and sees how they did against you:</p>
+        <pre class="card-sample">A friend got 7/9. Your turn.</pre>
+      </div>
+    </div>
   </section>
 
   <section aria-labelledby="why">
@@ -183,6 +210,7 @@
       <li>Questions and explainers are written by a model and can be wrong. The linked documentation is the authority.</li>
       <li>The computer science question is requested of the model, not enforced.</li>
       <li>Your score and study guide are stored on your own machine, in Claude Code's configuration folder.</li>
+      <li>A challenge link carries the whole quiz after its <code>#</code>, which browsers never send to a server, so nothing is stored online. The questions can quote your code, though, and anyone you send the link to can read them.</li>
     </ul>
   </section>
 
