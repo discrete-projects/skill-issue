@@ -14,7 +14,7 @@ After enough new code has been written in a session, a pane opens beside the cha
 
 ## Keys
 
-In the pane: `1` to `4` answer, `n` next, `r` retake, `p` progress, `b` back, `c` close.
+In the pane: `s` start, `1` to `4` answer, `n` next, `r` retake, `p` progress, `b` back, `c` close.
 
 ## Install
 

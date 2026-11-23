@@ -82,6 +82,11 @@ test('a quiz is taken, scored and explained', async ($, on) => {
 
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
+    if (surface === 'terminal') {
+      // A new quiz opens on its start screen, with the logo.
+      expect(await ui.find({ type: 'Text', text: /^SKILL ISSUE$/ })).toBeDefined()
+      await ui.press({ key: 'start' })
+    }
 
     // The language-agnostic question is tagged, under its normalised topic.
     expect(
@@ -220,6 +225,7 @@ test('a quiz opens by itself after enough code, from that code alone, and not ag
   expect(sent.includes('--- /src/b.ts')).toBe(true)
   expect(sent.includes('README')).toBe(false)
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'start' })
   expect(await ui.find({ type: 'Text', text: /Question 1 of 2/ })).toBeDefined()
   await ui.unmount()
 
@@ -254,6 +260,7 @@ test('a learn-more link that answers too slowly is dropped, not waited on', asyn
   await clock.advance(3000)
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'start' })
   await ui.press({ key: 'option-0' })
   expect(
     await ui.find({ type: 'Markdown', text: /search the official docs for "Map"/ }),

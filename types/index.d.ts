@@ -28,7 +28,7 @@ export type Quiz = {
   i: number
   /** Whether this quiz's first run is already in the permanent record. */
   isRecorded: boolean
-  view: 'quiz' | 'progress'
+  view: 'intro' | 'quiz' | 'progress'
 }
 
 export type Auto = {

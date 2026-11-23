@@ -12,7 +12,8 @@ const EMPTY: Quiz = {
   answers: [],
   i: 0,
   isRecorded: false,
-  view: 'quiz',
+  // A new quiz opens on its start screen, with the logo.
+  view: 'intro',
 }
 const quiz = atom({ plugin: 'skill-issue', key: 'quiz' } as const, EMPTY, {
   shape: 'quiz-2',
@@ -385,7 +386,7 @@ export const register: Register = on => {
     const now = await read($, quiz)
     // A quiz that opened by itself and was not started yet: show that one.
     if (!focus && now.status === 'ready' && now.answers.length === 0) {
-      await update($, quiz, s => ({ ...s, view: 'quiz' as const }))
+      await update($, quiz, s => ({ ...s, view: 'intro' as const }))
       await $.ui.open({ id: PANE, title: 'Skill Issue', focus: true })
 
       return { text: `Quiz ready: ${now.questions.length} questions in the Skill Issue pane.` }
@@ -535,6 +536,22 @@ export const register: Register = on => {
           {/* Under the message: the art is tall and a short pane must not cut the message off. */}
           {logo({ Box, Text })}
           {state.status !== 'loading' && progressButton}
+        </Box>
+      )
+    }
+
+    if (state.view === 'intro' && answers.length === 0) {
+      return (
+        <Box flexDirection="column" gap={1} paddingLeft={PAD}>
+          <Text>{questions.length} questions on what was just built.</Text>
+          {logo({ Box, Text })}
+          <Box gap={2}>
+            <Button key="start" hotkey="s" onPress={show('quiz')}>
+              Start
+            </Button>
+            {progressButton}
+            {closeButton}
+          </Box>
         </Box>
       )
     }
