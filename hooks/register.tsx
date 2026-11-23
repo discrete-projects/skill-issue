@@ -290,23 +290,50 @@ function stored(value: unknown): Progress | undefined {
 
 const BARS = '▁▂▃▄▅▆▇█'
 
-// The logo: the artwork shrunk to 11 rows (about 200px in a terminal), in
-// braille dots, which hold 2x4 points per cell. Drawn while a quiz is being
+// The logo: the gnome artwork shrunk to 24x22 pixels and drawn with half
+// blocks, two pixels to a cell (11 rows, about 200px in a terminal). Each
+// string is one pixel row, a hex colour per pixel. Drawn while a quiz is being
 // written and when the pane is opened with nothing to show.
-const LOGO = `
-⠀⠀⢸⣿⠄
-⠀⣰⣿⡟⣶
-⣠⣿⣿⡥⣾⡄
-⠹⣿⣿⣿⣿⠇
-⠀⣩⣿⣿⣷⣶⡄
-⢠⣿⣿⣿⣿⣿⣿⡀
-⢺⣿⣿⣿⣿⣿⣿⡇
-⠈⠛⢿⣿⢿⣿⣿⣇
-⠀⠀⢿⣿⣼⣿⣿⠛
-⠀⠀⠘⢿⣿⣿⣿⡧
-⠀⢠⣴⠾⢛⣛⣿⣷
-
-SKILL ISSUE`.slice(1)
+const GNOME = [
+  '585a3a5a4f36908d72554633705f49b4ac959495765c613a5c60387b7e597c7946a79b64bfbca1a8aa8da4a57ea7a782b8b489c2bc92c3bb8ec0bc9cd7d4c1dcd5bfd7d2bdd8d4c0',
+  'acab8a999074908671655039a09077cbc3a9c0bba2aeab8c93936ebeba9d9f7f659a7d57a3a4829a9b779b9b75adac83c0ba8fc3bc90c2ba8bbfb88fcbc5a8c6c09fc7c09dcbc4a2',
+  'ada17bad9a77574a388c7555a88965b99564be9d6bc5ac86c8bda0cac2a5aa785e9b70558f917091936fa3a37eb9b58dbfb98ebeb88dc0b98cbcb78eb3b087bbb790c2ba94c2ba90',
+  'a17f51ac8b595e513b987e59a18055a78151c39d68c8a46fbaa072ad9d7b9a3f29a1472e8b8d6c93947393957291926d959670aba880bab58abdb788b1ac7fb8b18abeb88ec2bb91',
+  '80644282674361513c9d805e9b794da98553b2905dc5a26dc1a06b9d7952a03f27a6432a8e7d5c9092708b8d6a8486637e8161858766a1a07ab9b386b1ad82b6b086bfb990c4bc92',
+  '6e5839634f386d593f9e835e7959357c5c3787653e9d7a4eb99561a3734ca44128a8432a9f6848af956a98946d8b8d6a8082628082618d8f6d9f9f7ca0a07ba09f7cb0ad87bbb58a',
+  '6655385746317e5f3e8e7552755b367456327759367d5e398b6a41824025a24028a44128a55739b28d5cbe9d6ca59b739796769b9d7e979979999c7d93957497977591906d9e9c78',
+  '8f8a53735c34908954998d59a59662b1a16caa9a609b8d58927f4e8e3620a44129a44128a040278e693da77f52b79766a7a080b4b498a3a68ba1a4879ea0819797779e9c7da19d7c',
+  'baab6cad9e65b0a568b7aa689f8956aea362b8ab6abfb171af99608c3621a8432aa74229a74229af8a58baa56cb8a269b2a16bb3ad81b3b089a7a182aaa482aba886aca987b0ab89',
+  'ab9f62a1965cb7a968917948bbaa6bc6b673c7b774c1b370a78451903a23ac6047bb856bb97256ad7952c2b272c7b779c8b87cc9b97ac7b877a6975fa5945db1a468ada36ba59e67',
+  '827e45a19352958b50988c52afa25fb4a865b0a361b0a161a38161b39e87deb597d9b59ad3af94c1a287a89c5caaa15dada25fb0a461ada15fa29656a49357ae9f62a2935ab0a463',
+  '8d874d92894c8c854aa29856a89e5aa59958afa360a49a5d998977cbb69ee2ad89d3a381d5a280cda584978f51928c4e928c4d90884a817a417c6d3b73683892895193874f948a4d',
+  '756f3c6b69388480458682478b8647827d46968c4e8e854b626053c8baa6e0cdb4dbcab3d1c3acdbcbb3957952967853947752836740715b355e5b346667386b693e6a613a786c43',
+  '55562f5b5c2f70703c6f6d3a6b683a826e4390754d7a65494e5a5e7a7a74cec1ace2d5bee2d5bec3b8a48d7356a07f577a6441766d4e675f3e515131585c3966674463633f75734f',
+  '56542a52532b54542c5a5630636338826d448d76517d6e564853595a676e5963669c988eaca4957b746c947457827c588080557e7e5572734b6d704b70735081805a7e7a5b8d8c67',
+  '82714a87744d85754e85734a826f4981714e917d5b645d4a3e43434a545858666c9a8c7fd6af939c7f6a927c6094906d98956f9e9d769a987092916e9294739c9a799e9d7ea8a98a',
+  'aa9368a38c62a88c63a2875e8b71518d744ca1865b5f5f574852575d676b5d54497c5e468b735e5a59536c573f9577579e9474acaa84aeab84a1a082a3a188b5b399b6b39bc0bda5',
+  'a18760ac9366a89266a78e644e3d2a675138957b577f6f555e5d5563625c5842305c4731614a3459422e54402b674f38acab8fb4b498b9b9a1bebda8c1bfaac6c2adc0bda8c7c3ad',
+  '7b67487c67497a6444816b4d453b29735e40957c58987f5b9a815c9076538071597c6e5c77644f8c7e6a6a5946a8b0a1afb5a4b0b6a9b5baabb6bbadbabcadbbbdaebbb9a7bfbeac',
+  '352d20332c23312a1e2c2318352c2165523a4e3f2e3f3222735c40888f8190988c91826f9588759283718a7b67aeb4a5b2b8aab4b9abb1b9acb2b8aab2b9abb3b9abb1b5a6b6baab',
+  '5557455959465e6251575b4a3f36284d3c29494032554d3e7a6b57838e838a968a88887b91897770614f756651a8ada1aeb3a6b0b6a8b3b8a9b2b7a9b4b8a9b5b9aab2b3a4b6baab',
+  '5b6150606756656c5868705e5453414538275d5d4e6771656b75676c76696f7a6d747d70778378686c60797566909d9693a09997a39a9aa79f9da99e9fa99fa3aba0a2a69ba6ada0',
+]
+const pixel = (row: number, col: number) => '#' + GNOME[row]!.slice(col * 6, col * 6 + 6)
+const logo = ({ Box, Text }: Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Text'>) => (
+  <Box flexDirection="column">
+    {Array.from({ length: GNOME.length / 2 }, (_, row) => (
+      <Text>
+        {Array.from({ length: GNOME[0]!.length / 6 }, (_, col) => (
+          <Text color={pixel(row * 2, col)} backgroundColor={pixel(row * 2 + 1, col)}>
+            ▀
+          </Text>
+        ))}
+      </Text>
+    ))}
+    <Text> </Text>
+    <Text weight="bold">SKILL ISSUE</Text>
+  </Box>
+)
 
 const average = (runs: Progress['quizzes']) =>
   percent(
@@ -487,11 +514,7 @@ export const register: Register = on => {
               : (state.error ?? 'Run /skill-issue after building something.')}
           </Text>
           {/* Under the message: the art is tall and a short pane must not cut the message off. */}
-          <Box flexDirection="column">
-            {LOGO.split('\n').map(line => (
-              <Text>{line || ' '}</Text>
-            ))}
-          </Box>
+          {logo({ Box, Text })}
           {state.status !== 'loading' && progressButton}
         </Box>
       )
