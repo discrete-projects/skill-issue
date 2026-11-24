@@ -34,10 +34,11 @@
     padding: 72px 0 56px;
   }
   .figure {
-    display: block; width: 280px; height: auto; border-radius: 6px;
-    user-select: none;
+    display: block; width: 180px; height: auto;
+    image-rendering: pixelated; user-select: none;
   }
   .hero > div { min-width: 0; }
+  .wordmark { display: block; width: 370px; max-width: 100%; height: auto; image-rendering: pixelated; }
   .tag { color: var(--dim); font-size: 14px; letter-spacing: 0.08em; }
   h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.05; letter-spacing: 0.04em; margin: 10px 0 18px; }
   .lede { font-size: 19px; line-height: 1.5; text-wrap: balance; }
@@ -88,7 +89,7 @@
 
   @media (max-width: 720px) {
     .hero { grid-template-columns: 1fr; gap: 28px; padding: 44px 0 36px; }
-    .figure { width: 200px; }
+    .figure { width: 144px; }
     .grid { grid-template-columns: 1fr; }
   }
 </style>
@@ -96,10 +97,10 @@
 <body>
 <main>
   <header class="hero">
-    <img class="figure" src="gnome.png" width="280" height="350" alt="A garden gnome in a tall red pointed hat, fishing from a wooden dock, drawn in coloured pixels">
+    <img class="figure" src="logo-gnome.png" width="180" height="320" alt="The Skill Issue gnome: a pixel-art garden gnome in a tall red hat">
     <div>
       <p class="tag">A MOD FOR CLAUDE CODE</p>
-      <h1>SKILL ISSUE</h1>
+      <h1><img class="wordmark" src="logo-wordmark.png" width="370" height="40" alt="SKILL ISSUE"></h1>
       <p class="lede">Claude wrote the code. Do you understand it?</p>
       <p class="sub">Skill Issue opens a short quiz beside your chat on the code that was just built, explains every answer, and keeps score so you can watch yourself improve. Then send the quiz to a friend and see who understood it better.</p>
       <div class="install">
