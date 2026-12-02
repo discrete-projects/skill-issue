@@ -5,7 +5,7 @@
 
 <h3 align="center">Claude wrote the code. Now you need to understand it.</h3>
 
-A Claude Code mod that quizzes you on the code Claude just wrote for you, so you still understand what you ship.
+Skill Issue is a Claude Code mod that quizzes you on the code Claude generates for you, so you can understand what you ship.
 
 After enough new code has been written in a session, a pane opens beside the chat with a short multiple-choice quiz on the concepts behind it. Each answer gets an explainer and a link to official documentation, and your scores are kept across sessions so you can watch yourself improve.
 
