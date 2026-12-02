@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
+import { parse } from './register.js'
 
 const PANE = {
   plugin: 'skill-issue',
@@ -27,11 +28,12 @@ const settle = async () => {
 }
 
 const REPLY = `Here you go:
-[{"q": "Q one?", "options": ["a", "b"], "answer": 1, "why": "Because b.", "topic": "Hash Maps", "cs": true,
+{"summary": "A tiny map cache.", "glossary": [{"term": "Map", "kind": "keyword", "def": "Keyed collection."}, {"term": "memoization", "kind": "concept", "def": "Caching results."}, {"def": "no term"}],
+ "questions": [{"q": "Q one?", "options": ["a", "b"], "answer": 1, "why": "Because b.", "topic": "Hash Maps", "cs": true,
   "learn": {"title": "Map", "url": "https://docs.example/map"}},
  {"q": "broken", "options": ["a"], "answer": 5, "why": "dropped"},
  {"q": "Q two?", "options": ["c", "d"], "answer": 0, "why": "Because c.",
-  "learn": {"title": "Gone", "url": "https://docs.example/gone"}}]`
+  "learn": {"title": "Gone", "url": "https://docs.example/gone"}}]}`
 
 // The first link answers, the second does not.
 const FETCH = (_: unknown, e: { url: string }) => ({
@@ -53,7 +55,7 @@ test('a quiz is taken, scored and explained', async ($, on) => {
   on('http.fetch', FETCH)
   let status = ''
   on('ui.status', (_, e) => {
-    status = e.text
+    status = e.text ?? ''
 
     return { value: undefined }
   })
@@ -120,6 +122,12 @@ test('a quiz is taken, scored and explained', async ($, on) => {
       'Score: 1/2 (50%)',
     )
     expect(await ui.find({ type: 'Markdown', text: /Because b/ })).toBeDefined()
+    // Then what was built: the summary and its terms, defined.
+    expect(await ui.find({ type: 'Markdown', text: /^A tiny map cache\.$/ })).toBeDefined()
+    expect(
+      await ui.find({ type: 'Markdown', text: /^- \*\*memoization\*\*: Caching results\.$/ }),
+    ).toBeDefined()
+    expect(await ui.find({ type: 'Markdown', text: /^- \*\*Map\*\*: Keyed collection\.$/ })).toBeDefined()
     expect(status).toBe('[SKILL ISSUE 50%]')
 
     // The score card shares the result and never the questions.
@@ -189,7 +197,7 @@ test('an unanswered fork says why', async ($, on) => {
   for (const surface of ['terminal', 'desktop'] as const) {
     const ui = await $.ui.mount({ ...PANE, surface })
     expect(
-      await ui.find({ type: 'Text', text: /nothing has been built in this session yet/ }),
+      await ui.find({ type: 'Text', text: /Nothing has been built in this session yet\. Build something, then run \/skill-issue\./ }),
     ).toBeDefined()
     expect(await ui.find({ type: 'Text', text: /^█▀▀ █▄▀ █ █/ })).toBeDefined()
     await ui.unmount()
@@ -292,4 +300,16 @@ test('a learn-more link that answers too slowly is dropped, not waited on', asyn
     await ui.find({ type: 'Markdown', text: /search the official docs for "Map"/ }),
   ).toBeDefined()
   await ui.unmount()
+})
+
+test('a reply with stray brackets, or cut off at the token cap, still yields its questions', async () => {
+
+  const q = { q: 'Q?', options: ['a', 'b'], answer: 1, why: 'Because.' }
+  const whole = JSON.stringify({ questions: [q], summary: 'S', glossary: [{ term: 'T', def: 'one\n```js\ntwo' }] })
+
+  expect(parse(`Quiz below (see [docs]):\n${whole}`).questions).toHaveLength(1)
+  expect(parse(`Here it is: ${whole.slice(0, -20)}`).questions).toHaveLength(1)
+  expect(parse(JSON.stringify([q])).questions).toHaveLength(1)
+  expect(parse('{"questions": []}').questions).toHaveLength(0)
+  expect(parse(whole).glossary[0]?.def).toBe('one ```js two')
 })

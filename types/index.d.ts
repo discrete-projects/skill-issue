@@ -29,6 +29,19 @@ export type Quiz = {
   /** Whether this quiz's first run is already in the permanent record. */
   isRecorded: boolean
   view: 'intro' | 'quiz' | 'progress'
+  /** What was built, shown under the score. */
+  summary: string
+  /** Its keywords and concepts, defined. */
+  glossary: Term[]
+  /** Text that could not be copied (no clipboard here), shown for copying by hand. */
+  uncopied?: string
+}
+
+export type Term = {
+  term: string
+  /** A keyword is a language keyword, API, library or tool; a concept is an idea or pattern. */
+  kind: 'keyword' | 'concept'
+  def: string
 }
 
 export type Auto = {

@@ -75,10 +75,10 @@
 
   .card-sample { margin: 12px 0 0; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font: 14px/1.5 var(--mono); white-space: pre-wrap; }
 
-  .quotes { display: grid; gap: 22px; }
-  blockquote { margin: 0; padding-left: 18px; border-left: 2px solid var(--accent); }
-  blockquote p { font-size: 15px; }
-  blockquote footer { margin-top: 6px; font-size: 13px; color: var(--dim); }
+  blockquote { margin: 0; padding-left: 22px; border-left: 3px solid var(--accent); }
+  blockquote p { font-size: clamp(20px, 3.2vw, 28px); line-height: 1.35; text-wrap: balance; }
+  blockquote footer { margin-top: 10px; font-size: 13px; color: var(--dim); }
+  .worry .sub { max-width: none; margin-top: 22px; }
 
   .notes { margin: 0; padding-left: 20px; font-size: 14px; color: var(--dim); }
   .notes li + li { margin-top: 8px; }
@@ -101,14 +101,22 @@
     <div>
       <p class="tag">A MOD FOR CLAUDE CODE</p>
       <h1><img class="wordmark" src="logo-wordmark.png" width="370" height="40" alt="SKILL ISSUE"></h1>
-      <p class="lede">Claude wrote the code. Do you understand it?</p>
-      <p class="sub">Skill Issue opens a short quiz beside your chat on the code that was just built, explains every answer, and keeps score so you can watch yourself improve. Then send the quiz to a friend and see who understood it better.</p>
+      <p class="lede">Claude wrote the code. Now you need to understand it.</p>
+      <p class="sub">Built something with AI? Skill Issue will quiz you on it. Run <code>/skill-issue</code> for a short quiz in a pane beside your chat. Skill Issue will explain every answer and keep score as you improve. Share quizzes with friends and see how they stack up.</p>
       <div class="install">
         <p class="label">Install, at the prompt of a Claude Code terminal session:</p>
         <pre class="cmd" tabindex="0">/plugin install skill-issue --marketplace discrete-projects/skill-issue</pre>
       </div>
     </div>
   </header>
+
+  <section class="worry">
+    <blockquote>
+      <p>Thoughtless creatures at the mercy of every gadget which is technically possible.</p>
+      <footer>Hannah Arendt, <cite>The Human Condition</cite>, 1958</footer>
+    </blockquote>
+    <p class="sub">In 1983 the psychologist Lisanne Bainbridge described the irony of automation: the more a task is automated, the less practice its operator gets at the skill needed to take over when the automation fails. Skill Issue is a few minutes of that practice.</p>
+  </section>
 
   <section aria-labelledby="looks">
     <h2 id="looks">What it looks like</h2>
@@ -161,11 +169,11 @@
         <p>Your overall score, whether it is rising and your daily streak, always in view: <code>[SKILL ISSUE 78% ↑ 🔥4]</code>.</p>
       </div>
       <div class="card">
-        <h3>Send it to a friend</h3>
+        <h3>Send a challenge link</h3>
         <p>Press <code>f</code> to copy a link to the same quiz with your score to beat. Your friend takes it in a browser, with nothing to install, and gets a result to send back.</p>
       </div>
     </div>
-    <p class="keys" style="margin-top:18px">In the pane: <kbd>s</kbd> start · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>n</kbd> next · <kbd>r</kbd> retake · <kbd>x</kbd> copy score · <kbd>f</kbd> send to a friend · <kbd>p</kbd> progress · <kbd>b</kbd> back · <kbd>c</kbd> close</p>
+    <p class="keys" style="margin-top:18px">In the pane: <kbd>s</kbd> start · <kbd>1</kbd>–<kbd>4</kbd> answer · <kbd>n</kbd> next · <kbd>r</kbd> retake · <kbd>x</kbd> copy score · <kbd>f</kbd> copy challenge link · <kbd>p</kbd> progress · <kbd>b</kbd> back · <kbd>c</kbd> close</p>
   </section>
 
   <section aria-labelledby="share">
@@ -185,33 +193,13 @@
     </div>
   </section>
 
-  <section aria-labelledby="why">
-    <h2 id="why">The worry is 2,400 years old</h2>
-    <div class="quotes">
-      <blockquote>
-        <p>This discovery of yours will create forgetfulness in the learners' souls, because they will not use their memories.</p>
-        <footer>Plato, <cite>Phaedrus</cite>, on the invention of writing (trans. Jowett)</footer>
-      </blockquote>
-      <blockquote>
-        <p>If I have a book that understands for me… I need not trouble myself at all.</p>
-        <footer>Immanuel Kant, <cite>What Is Enlightenment?</cite>, 1784</footer>
-      </blockquote>
-      <blockquote>
-        <p>Thoughtless creatures at the mercy of every gadget which is technically possible.</p>
-        <footer>Hannah Arendt, <cite>The Human Condition</cite>, 1958</footer>
-      </blockquote>
-    </div>
-    <p class="sub" style="max-width:none;margin-top:22px">In 1983 the psychologist Lisanne Bainbridge described the irony of automation: the more a task is automated, the less practice its operator gets at the skill needed to take over when the automation fails. Skill Issue is a few minutes of that practice.</p>
-  </section>
-
-  <section aria-labelledby="cost">
-    <h2 id="cost">What it costs, and what it can't promise</h2>
+  <section aria-labelledby="limits">
+    <h2 id="limits">What it costs, and what it can't promise</h2>
     <ul class="notes">
-      <li>Automatic quizzes are written by Haiku from the recently written code only: roughly 3,000 to 9,000 tokens each. The on-demand quiz reads the whole conversation on your session's model. Each quiz reports its token count.</li>
       <li>Questions and explainers are written by a model and can be wrong. The linked documentation is the authority.</li>
-      <li>The computer science question is requested of the model, not enforced.</li>
+      <li>Automatic quizzes are written by Haiku from the recently written code only: roughly 3,000 to 9,000 tokens each. The on-demand quiz reads the whole conversation on your session's model. Each quiz reports its token count.</li>
       <li>Your score and study guide are stored on your own machine, in Claude Code's configuration folder.</li>
-      <li>A challenge link carries the whole quiz after its <code>#</code>, which browsers never send to a server, so nothing is stored online. The questions can quote your code, though, and anyone you send the link to can read them.</li>
+      <li>A challenge link carries the whole quiz after its <code>#</code>, which browsers never send to a server. The questions can quote your code, though, and anyone you send the link to can read them.</li>
     </ul>
   </section>
 

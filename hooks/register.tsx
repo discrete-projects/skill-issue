@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderSurface } from 'claude-code'
 
-import type { Learn, Missed, Progress, Question, Quiz } from '../types'
+import type { Learn, Missed, Progress, Question, Quiz, Term } from '../types'
 
 const PANE = 'skill-issue'
 // Columns of space between the pane's left edge and every view: about 20px.
@@ -12,11 +12,13 @@ const EMPTY: Quiz = {
   answers: [],
   i: 0,
   isRecorded: false,
+  summary: '',
+  glossary: [],
   // A new quiz opens on its start screen, with the logo.
   view: 'intro',
 }
 const quiz = atom({ plugin: 'skill-issue', key: 'quiz' } as const, EMPTY, {
-  shape: 'quiz-2',
+  shape: 'quiz-3',
 })
 
 const auto = atom(
@@ -72,11 +74,13 @@ At least one question must be a language-agnostic computer science question: abo
 "topic" names the one concept the question tests, 1-4 lowercase words, reusing the common name for it ("closures", "hash maps", "prompt caching").
 "why" is the explainer (2-3 sentences, markdown allowed): why the right answer is right and why the most tempting wrong one is wrong, pointing at the relevant code.
 "learn" is where to read more, and must be official documentation: the language's, framework's, library's or platform's own docs or spec (MDN for the web platform, an RFC or standard for a protocol). For a "cs" question, the nearest official source: the standard-library documentation of the structure or algorithm, or the spec or RFC that defines it. Never a blog, tutorial site, forum, Q&A site or video. Give an https URL you are confident exists, preferring a stable top-level page over a deep link you are unsure of.
-Answer straight away with ONLY a JSON array, no prose and no code fence:
-[{"q": "...", "options": ["...", "...", "...", "..."], "answer": 0, "why": "...", "topic": "...", "cs": false, "learn": {"title": "...", "url": "https://..."}}]`
+"summary" is a technical summary of what was built (3-5 sentences, markdown allowed): what it does, how it is put together, and the key mechanisms and design decisions.
+"glossary" defines the keywords and concepts someone needs to understand this code, 5 to 12 of them: each "term" as it is commonly named, "kind" either "keyword" (a language keyword, API, library, tool or file format) or "concept" (an idea, pattern or technique), and "def" a one or two sentence definition, saying where it shows up in this code.
+Answer straight away with ONLY a JSON object, no prose and no code fence:
+{"questions": [{"q": "...", "options": ["...", "...", "...", "..."], "answer": 0, "why": "...", "topic": "...", "cs": false, "learn": {"title": "...", "url": "https://..."}}], "summary": "...", "glossary": [{"term": "...", "kind": "concept", "def": "..."}]}`
 
 const ASK_AUTO = (digest: string) =>
-  `Below is code I just wrote or changed with an AI assistant, newest last. If it holds nothing substantial worth learning or reviewing (boilerplate, renames, trivial or repetitive edits), answer with exactly [] and nothing else.
+  `Below is code I just wrote or changed with an AI assistant, newest last. If it holds nothing substantial worth learning or reviewing (boilerplate, renames, trivial or repetitive edits), answer with exactly {"questions": []} and nothing else.
 Otherwise write a quiz of at most 5 multiple-choice questions that checks whether I understand it: the core concepts and mechanisms it uses (why it works, what would break, why this approach), not trivia like file names.
 ${FORMAT}
 
@@ -87,17 +91,51 @@ const ASK = (focus: string) =>
 5 to 10 multiple-choice questions on the core concepts, design decisions and mechanisms actually used (why it works, what would break, why this approach over another), not trivia like file names or line numbers.
 ${FORMAT}`
 
-// The model's reply is untrusted: keep only well-formed questions.
-export function parse(text: string): Question[] {
-  let raw: unknown
-  try {
-    raw = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1))
-  } catch {
-    return []
-  }
-  if (!Array.isArray(raw)) return []
+type Parsed = { questions: Question[]; summary: string; glossary: Term[] }
 
-  return raw
+// The model's reply is untrusted: keep only well-formed questions and terms.
+// It is an object, or a bare array of questions; prose around it is ignored.
+function json(text: string): any {
+  // Whichever opens first, then the other: "[docs] {...}" and "[{...}]" both parse.
+  const pairs = ['{}', '[]'].sort((a, b) => text.indexOf(a[0]!) - text.indexOf(b[0]!))
+  for (const [open, close] of pairs) {
+    const at = text.indexOf(open!)
+    if (at < 0) continue
+    try {
+      return JSON.parse(text.slice(at, text.lastIndexOf(close!) + 1))
+    } catch {}
+  }
+  // Cut off at the token cap: questions come first, so keep their array if it closed.
+  // ponytail: tries each "]" from the end, quadratic in reply length; fine for a few KB.
+  const key = text.indexOf('"questions"')
+  const start = key < 0 ? -1 : text.indexOf('[', key)
+  if (start < 0) return undefined
+  for (let end = text.lastIndexOf(']'); end > start; end = text.lastIndexOf(']', end - 1)) {
+    try {
+      return { questions: JSON.parse(text.slice(start, end + 1)) }
+    } catch {}
+  }
+  return undefined
+}
+
+// One line, at most `max` characters: a newline or fence would break the glossary list.
+const line = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().slice(0, max)
+
+export function parse(text: string): Parsed {
+  const raw = json(text)
+  const list = Array.isArray(raw) ? raw : raw?.questions
+  const glossary: Term[] = (Array.isArray(raw?.glossary) ? raw.glossary : [])
+    .filter((one: any) => typeof one?.term === 'string' && typeof one.def === 'string' && one.term.trim())
+    .slice(0, 20)
+    .map((one: any): Term => ({
+      term: line(one.term, 80),
+      kind: one.kind === 'keyword' ? 'keyword' : 'concept',
+      def: line(one.def, 400),
+    }))
+  const summary = typeof raw?.summary === 'string' ? raw.summary.trim().slice(0, 1500) : ''
+  if (!Array.isArray(list)) return { questions: [], summary, glossary }
+
+  const questions = list
     .filter(
       one =>
         typeof one?.q === 'string' &&
@@ -129,6 +167,8 @@ export function parse(text: string): Question[] {
         }),
       }
     })
+
+  return { questions, summary, glossary }
 }
 
 // A model can invent a URL: each link is fetched once, and one that does not
@@ -154,6 +194,11 @@ async function verified($: EngineInterface, questions: Question[]) {
   )
 }
 
+// ponytail: English only; swap in a message catalog if the copy is ever translated.
+const PLURAL = new Intl.PluralRules('en')
+const count = (n: number, one: string, many: string) =>
+  `${n} ${PLURAL.select(n) === 'one' ? one : many}`
+
 const more = (learn: Learn | undefined) =>
   !learn
     ? ''
@@ -161,7 +206,7 @@ const more = (learn: Learn | undefined) =>
       ? `\n\nLearn more: [${learn.title}](${learn.url})`
       : `\n\nLearn more: search the official docs for "${learn.title}"`
 
-type Made = { questions: Question[]; tokens: number } | { error: string }
+type Made = (Parsed & { tokens: number }) | { error: string }
 
 // On demand the quiz is written over the whole conversation, by the session's
 // model; by itself, from the digest of recent code alone, by the small one.
@@ -172,22 +217,23 @@ async function make($: EngineInterface, focus: string, digest?: string): Promise
       : await $.model.complete({
           model: AUTO_MODEL,
           prompt: ASK_AUTO(digest),
-          maxTokens: 3000,
+          maxTokens: 8000,
           effort: 'low',
         })
   if (!reply.isAnswered) {
     return {
       error:
         reply.reason === 'nothing-to-fork'
-          ? 'nothing has been built in this session yet.'
+          ? 'Nothing has been built in this session yet. Build something, then run /skill-issue.'
           : reply.reason === 'aborted'
-            ? 'the request was interrupted before the quiz was written. Run /skill-issue again.'
-            : `the model did not answer (${reply.reason}). Run /skill-issue again.`,
+            ? 'The request was interrupted before the quiz was written. Run /skill-issue again.'
+            : `The model did not answer (${reply.reason}). Run /skill-issue again.`,
     }
   }
-  const questions = await verified($, parse(reply.text))
+  const parsed = parse(reply.text)
+  const questions = await verified($, parsed.questions)
   if (questions.length === 0) {
-    return { error: 'the model wrote no usable questions. Run /skill-issue again.' }
+    return { error: 'The model wrote no usable questions. Run /skill-issue again.' }
   }
   await update($, auto, s => ({ ...s, chars: 0, digest: '' }))
   const { usage } = reply
@@ -197,7 +243,7 @@ async function make($: EngineInterface, focus: string, digest?: string): Promise
     usage.cache_creation_input_tokens +
     usage.cache_read_input_tokens
 
-  return { questions, tokens }
+  return { ...parsed, questions, tokens }
 }
 
 const isUnderway = (s: Quiz) =>
@@ -220,12 +266,14 @@ async function offer($: EngineInterface) {
     ...EMPTY,
     status: 'ready' as const,
     questions: made.questions,
+    summary: made.summary,
+    glossary: made.glossary,
   }))
   const opened = await $.ui.open({ id: PANE, title: 'Skill Issue' })
   $.ui.toast(
     opened.isPlaced
-      ? `A ${made.questions.length}-question quiz on what you just built is in the Skill Issue pane (${made.tokens} tokens).`
-      : `A ${made.questions.length}-question quiz on what you just built is ready: /skill-issue (${made.tokens} tokens)`,
+      ? `A ${made.questions.length}-question quiz on what you just built is in the Skill Issue pane (${made.tokens.toLocaleString('en')} tokens).`
+      : `A ${made.questions.length}-question quiz on what you just built is ready. Run /skill-issue to open it (${made.tokens.toLocaleString('en')} tokens).`,
   )
 }
 
@@ -455,7 +503,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'skill-issue',
-      description: 'Quiz me on the code built in this session, or show my progress',
+      description: 'Take a quiz on the code built in this session, or see your progress',
       argumentHint: '[progress | what to focus on]',
     })
     const saved = stored(await $.store.get(STORE_KEY))
@@ -480,7 +528,7 @@ export const register: Register = on => {
       await update($, quiz, s => ({ ...s, view: 'intro' as const }))
       await $.ui.open({ id: PANE, title: 'Skill Issue', focus: true })
 
-      return { text: `Quiz ready: ${now.questions.length} questions in the Skill Issue pane.` }
+      return { text: `Quiz ready: ${count(now.questions.length, 'question', 'questions')} in the Skill Issue pane.` }
     }
     await update($, quiz, () => ({ ...EMPTY, status: 'loading' as const }))
     await $.ui.open({ id: PANE, title: 'Skill Issue', focus: true })
@@ -496,9 +544,9 @@ export const register: Register = on => {
 
         return
       }
-      const { questions, tokens } = made
-      await update($, quiz, () => ({ ...EMPTY, status: 'ready' as const, questions }))
-      $.ui.toast(`Quiz ready: ${questions.length} questions (${tokens} tokens).`)
+      const { questions, summary, glossary, tokens } = made
+      await update($, quiz, () => ({ ...EMPTY, status: 'ready' as const, questions, summary, glossary }))
+      $.ui.toast(`Quiz ready: ${count(questions.length, 'question', 'questions')} (${tokens.toLocaleString('en')} tokens).`)
     }
     void write().catch(err => $.ui.log(`skill-issue: ${String(err)}`))
 
@@ -563,11 +611,11 @@ export const register: Register = on => {
         <Box flexDirection="column" gap={1} paddingLeft={PAD}>
           <Text weight="bold">Progress</Text>
           {runs.length === 0 ? (
-            <Text dimColor>No finished quizzes yet.</Text>
+            <Text dimColor>No finished quizzes yet. Run /skill-issue to take one.</Text>
           ) : (
             <Box flexDirection="column">
               <Text>
-                {runs.length} {runs.length === 1 ? 'quiz' : 'quizzes'}, {average(runs)}%
+                {count(runs.length, 'quiz', 'quizzes')}, {average(runs)}%
                 overall
               </Text>
               <Text>
@@ -634,7 +682,7 @@ export const register: Register = on => {
     if (state.view === 'intro' && answers.length === 0) {
       return (
         <Box flexDirection="column" gap={1} paddingLeft={PAD}>
-          <Text>{questions.length} questions on what was just built.</Text>
+          <Text>{count(questions.length, 'question', 'questions')} on what was just built.</Text>
           {logo({ Box, Text }, e.props.bodyColumns)}
           <Box gap={2}>
             <Button key="start" hotkey="s" onPress={show('quiz')}>
@@ -653,9 +701,21 @@ export const register: Register = on => {
       const held = await read($, progress)
       const days = streak(held.quizzes, held.quizzes.at(-1)?.at ?? 0)
       const card = `Skill Issue ${right}/${questions.length}${days > 1 ? ` 🔥${days}` : ''}\n${grid(state)}`
-      const copy = async (surface: RenderSurface, text: string, done: string) => {
+      const copy = async (surface: RenderSurface, text: string, done: string, key: string) => {
         const copied = await $.ui.copy({ text, surface })
-        $.ui.toast(copied.isCopied ? done : `Could not copy: ${copied.reason}`)
+        const isRetryable = !copied.isCopied && copied.reason === 'unanswered'
+        // With no clipboard, the text goes in the pane: a challenge link is too long for a toast.
+        await update($, quiz, s => ({
+          ...s,
+          uncopied: copied.isCopied || isRetryable ? undefined : text,
+        }))
+        $.ui.toast(
+          copied.isCopied
+            ? done
+            : isRetryable
+              ? `No answer from the clipboard. Press ${key} to try again.`
+              : 'No clipboard here. The text is below the buttons: copy it by hand.',
+        )
       }
 
       return (
@@ -668,7 +728,7 @@ export const register: Register = on => {
             const isRight = pick === one.answer
 
             return (
-              <Box flexDirection="column">
+              <Box key={String(n)} flexDirection="column">
                 <Text color={isRight ? 'green' : 'red'}>
                   {isRight ? '✓' : '✗'} {n + 1}. {one.q}
                 </Text>
@@ -682,15 +742,33 @@ export const register: Register = on => {
               </Box>
             )
           })}
+          {(state.summary || state.glossary.length > 0) && (
+            <Box flexDirection="column" gap={1}>
+              <Text weight="bold">What was built</Text>
+              {state.summary && <Markdown text={state.summary} />}
+              {(['concept', 'keyword'] as const).map(kind => {
+                const terms = state.glossary.filter(one => one.kind === kind)
+
+                return (
+                  terms.length > 0 && (
+                    <Box key={kind} flexDirection="column">
+                      <Text weight="bold">{kind === 'concept' ? 'Concepts' : 'Keywords'}</Text>
+                      <Markdown text={terms.map(one => `- **${one.term}**: ${one.def}`).join('\n')} />
+                    </Box>
+                  )
+                )
+              })}
+            </Box>
+          )}
           <Box gap={2}>
             <Button
               key="retake"
               hotkey="r"
-              onPress={() => update($, quiz, s => ({ ...s, answers: [], i: 0 }))}
+              onPress={() => update($, quiz, s => ({ ...s, answers: [], i: 0, uncopied: undefined }))}
             >
               Retake
             </Button>
-            <Button key="share" hotkey="x" onPress={press => copy(press.surface, card, 'Score copied.')}>
+            <Button key="share" hotkey="x" onPress={press => copy(press.surface, card, 'Score copied.', 'x')}>
               Copy score
             </Button>
             <Button
@@ -701,16 +779,18 @@ export const register: Register = on => {
                   press.surface,
                   `I got ${right}/${questions.length} on a Skill Issue quiz about code Claude just wrote for me. Beat that: ${await challenge(state)}`,
                   'Challenge link copied. Send it to a friend.',
+                  'f',
                 )
               }
             >
-              Send to a friend
+              Copy challenge link
             </Button>
             {progressButton}
             {closeButton}
           </Box>
+          {state.uncopied && <Text>{state.uncopied}</Text>}
           <Text dimColor>
-            Send to a friend puts all {questions.length} questions in the link, and they may quote your code.
+            The challenge link holds all {count(questions.length, 'question', 'questions')}, and they may quote your code.
           </Text>
         </Box>
       )

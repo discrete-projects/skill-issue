@@ -9,13 +9,13 @@
 <style>
   :root {
     --bg: #0f1012; --panel: #17181b; --line: #2a2c31; --text: #d9d8d2; --dim: #8b8c88;
-    --accent: #e6b450; --hat: #d4553c; --good: #7fc08a; --bad: #e07a6c;
+    --control: #66686e; --accent: #e6b450; --good: #7fc08a; --bad: #e07a6c;
     --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: light) {
     :root {
       --bg: #f5f3ec; --panel: #fffdf7; --line: #d9d5c8; --text: #1d1d1b; --dim: #6a6a64;
-      --accent: #8a5d00; --hat: #b13a24; --good: #2f7d43; --bad: #b3402f;
+      --control: #8f8b80; --accent: #8a5d00; --good: #2f7d43; --bad: #b3402f;
     }
   }
   * { box-sizing: border-box; }
@@ -41,26 +41,28 @@
   pre code { background: none; padding: 0; }
 
   .options { display: flex; flex-direction: column; gap: 8px; }
-  .options button { text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--line);
+  .options button { text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--control);
     border-radius: 8px; padding: 10px 14px; cursor: pointer; display: flex; gap: 12px; }
   .options button:hover:not(:disabled) { border-color: var(--accent); }
   .options button:disabled { cursor: default; }
   .options .key { color: var(--dim); flex: none; }
   .options .right { border-color: var(--good); color: var(--good); }
   .options .wrong { border-color: var(--bad); color: var(--bad); }
+  .options .right .key, .options .wrong .key { color: inherit; }
   .verdict { font-weight: 700; }
   .verdict.good { color: var(--good); } .verdict.bad { color: var(--bad); }
   .why { color: var(--text); }
 
   .actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .btn { font: inherit; font-weight: 700; color: var(--bg); background: var(--text); border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
-  .btn.quiet { color: var(--text); background: transparent; border: 1px solid var(--line); }
+  .btn.quiet { color: var(--text); background: transparent; border: 1px solid var(--control); }
   button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
   .score { font-size: clamp(30px, 7vw, 44px); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
   .grid { font-size: 22px; letter-spacing: 2px; }
   .install { font-size: 14px; }
   .install pre { white-space: pre-wrap; word-break: break-all; }
+  #copied { white-space: pre-line; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -94,7 +96,7 @@
     <p id="against"></p>
     <div class="actions">
       <button class="btn" id="copy">Copy result</button>
-      <button class="btn quiet" id="again">Try again</button>
+      <button class="btn quiet" id="again">Retake</button>
     </div>
     <p class="dim" id="copied" role="status"></p>
   </section>
@@ -177,8 +179,9 @@ function pick(n) {
   picks.push(n)
   ;[...$('options').children].forEach((b, k) => {
     b.disabled = true
-    if (k === answer) b.classList.add('right')
-    else if (k === n) b.classList.add('wrong')
+    // A mark as well as a colour, so the right answer doesn't rest on red against green.
+    if (k === answer) { b.classList.add('right'); b.firstChild.textContent = '✓' }
+    else if (k === n) { b.classList.add('wrong'); b.firstChild.textContent = '✗' }
   })
   const isRight = n === answer
   $('verdict').textContent = isRight ? 'Correct' : 'Not quite'
@@ -195,7 +198,7 @@ function pick(n) {
   }
   $('answer').hidden = false
   $('next').hidden = false
-  $('next').textContent = i + 1 < quiz.questions.length ? 'Next' : 'See your score'
+  $('next').textContent = i + 1 < quiz.questions.length ? 'Next' : 'See score'
   $('next').focus({ preventScroll: true })
 }
 
@@ -214,7 +217,7 @@ function finish() {
   const result = `Skill Issue challenge: ${mine}/${total}` + (them === null ? '' : ` (my friend got ${them}/${total})`) + `\n${grid}`
   $('copy').onclick = async () => {
     try { await navigator.clipboard.writeText(result); $('copied').textContent = 'Copied.' }
-    catch { $('copied').textContent = result }
+    catch { $('copied').textContent = 'Unable to copy. Select the text below and copy it yourself.\n' + result }
   }
 }
 
