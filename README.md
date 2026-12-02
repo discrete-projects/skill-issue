@@ -9,12 +9,6 @@ Skill Issue is a Claude Code mod that quizzes you on the code Claude generates f
 
 Invoke `/skill-issue` for a short multiple-choice quiz on the concepts behind the code Claude implemented.
 
-> Thoughtless creatures at the mercy of every gadget which is technically possible.
->
-> — Hannah Arendt, *The Human Condition*, 1958
-
-In 1983 the psychologist Lisanne Bainbridge described the irony of automation: the more a task is automated, the less practice its operator gets at the skill needed to take over when the automation fails. Skill Issue is a few minutes of that practice.
-
 ## Quick start
 
 ```
@@ -67,3 +61,11 @@ claude --plugin-dir .
 ```
 
 The mod is `hooks/register.tsx`; its state contract is `types/index.d.ts`.
+
+## Concept
+
+> Thoughtless creatures at the mercy of every gadget which is technically possible.
+>
+> — Hannah Arendt, *The Human Condition*, 1958
+
+In 1983 the psychologist Lisanne Bainbridge described the irony of automation: the more a task is automated, the less practice its operator gets at the skill needed to take over when the automation fails. Skill Issue is a few minutes of that practice.
