@@ -3,7 +3,7 @@
   <img src="docs/logo-wordmark.png" width="370" alt="Skill Issue">
 </p>
 
-<h3 align="center">Claude wrote the code. Do you understand it?</h3>
+<h3 align="center">Claude wrote the code. Now you need to understand it.</h3>
 
 A Claude Code mod that quizzes you on the code Claude just wrote for you, so you still understand what you ship.
 
