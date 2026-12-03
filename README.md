@@ -46,8 +46,6 @@ claude plugin install skill-issue --marketplace discrete-projects/skill-issue
 
 In the desktop app, where `/plugin` does not run: click + next to the prompt box, then Plugins, Add marketplace with `discrete-projects/skill-issue`, then Add plugin.
 
-This repository is private. It installs only for people who can read it on GitHub and whose machine already holds a git credential for github.com (an SSH key, or `gh auth login` then `gh auth setup-git`).
-
 ## Cost
 
 Automatic quizzes are written by Haiku from the recently written code only: roughly 3k to 9k tokens each. The on-demand quiz reads the whole conversation on the session's model. Each quiz reports its token count when it opens.
