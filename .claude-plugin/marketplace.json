@@ -1,6 +1,6 @@
 {
   "name": "skill-issue",
-  "description": "Skill Issue: a Claude Code mod that quizzes you on the code Claude just wrote",
+  "description": "A Claude Code mod that quizzes you on the code Claude generates for you, so you can understand what you ship.",
   "owner": {
     "name": "discrete-projects"
   },
