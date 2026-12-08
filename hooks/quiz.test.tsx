@@ -309,7 +309,6 @@ test('a reply with stray brackets, or cut off at the token cap, still yields its
 
   expect(parse(`Quiz below (see [docs]):\n${whole}`).questions).toHaveLength(1)
   expect(parse(`Here it is: ${whole.slice(0, -20)}`).questions).toHaveLength(1)
-  expect(parse(JSON.stringify([q])).questions).toHaveLength(1)
   expect(parse('{"questions": []}').questions).toHaveLength(0)
   expect(parse(whole).glossary[0]?.def).toBe('one ```js two')
 })

@@ -95,17 +95,11 @@ ${FORMAT}`
 type Parsed = { questions: Question[]; summary: string; glossary: Term[] }
 
 // The model's reply is untrusted: keep only well-formed questions and terms.
-// It is an object, or a bare array of questions; prose around it is ignored.
+// It is an object; prose around it is ignored.
 function json(text: string): any {
-  // Whichever opens first, then the other: "[docs] {...}" and "[{...}]" both parse.
-  const pairs = ['{}', '[]'].sort((a, b) => text.indexOf(a[0]!) - text.indexOf(b[0]!))
-  for (const [open, close] of pairs) {
-    const at = text.indexOf(open!)
-    if (at < 0) continue
-    try {
-      return JSON.parse(text.slice(at, text.lastIndexOf(close!) + 1))
-    } catch {}
-  }
+  try {
+    return JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1))
+  } catch {}
   // Cut off at the token cap: questions come first, so keep their array if it closed.
   // ponytail: tries each "]" from the end, quadratic in reply length; fine for a few KB.
   const key = text.indexOf('"questions"')
@@ -124,7 +118,7 @@ const line = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().sli
 
 export function parse(text: string): Parsed {
   const raw = json(text)
-  const list = Array.isArray(raw) ? raw : raw?.questions
+  const list = raw?.questions
   const glossary: Term[] = (Array.isArray(raw?.glossary) ? raw.glossary : [])
     .filter((one: any) => typeof one?.term === 'string' && typeof one.def === 'string' && one.term.trim())
     .slice(0, 20)
@@ -195,10 +189,7 @@ async function verified($: EngineInterface, questions: Question[]) {
   )
 }
 
-// ponytail: English only; swap in a message catalog if the copy is ever translated.
-const PLURAL = new Intl.PluralRules('en')
-const count = (n: number, one: string, many: string) =>
-  `${n} ${PLURAL.select(n) === 'one' ? one : many}`
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 const more = (learn: Learn | undefined) =>
   !learn
