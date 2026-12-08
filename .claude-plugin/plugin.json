@@ -1,6 +1,6 @@
 {
   "name": "skill-issue",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "/skill-issue: a short multiple-choice quiz on the code just built in this session, with scoring and explainers",
   "types": "./types/index.d.ts"
 }
