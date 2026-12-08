@@ -70,6 +70,7 @@ function written(e: Record<string, unknown>): { path: string; code: string } | u
 }
 
 const FORMAT = `Each question has 4 options with exactly one right answer; vary which position is right.
+Mix the difficulty so the quiz feels doable, ordered easiest first: about half easy (what a construct, call or pattern in this code does, or naming the concept it uses), about a third medium (how or why it works), and at most two hard (what would break, edge cases, trade-offs against another approach). Easy questions still test understanding, never trivia like names or line numbers. Wrong options should be plausible but clearly wrong once you know the concept, not trick questions.
 At least one question must be a language-agnostic computer science question: about a general concept this code relies on (a data structure, an algorithm, complexity, concurrency, caching, state machines, networking and the like), worded with no reference to this language, its libraries or this code. Mark those "cs": true and the rest false.
 "topic" names the one concept the question tests, 1-4 lowercase words, reusing the common name for it ("closures", "hash maps", "prompt caching").
 "why" is the explainer (2-3 sentences, markdown allowed): why the right answer is right and why the most tempting wrong one is wrong, pointing at the relevant code.
@@ -81,14 +82,14 @@ Answer straight away with ONLY a JSON object, no prose and no code fence:
 
 const ASK_AUTO = (digest: string) =>
   `Below is code I just wrote or changed with an AI assistant, newest last. If it holds nothing substantial worth learning or reviewing (boilerplate, renames, trivial or repetitive edits), answer with exactly {"questions": []} and nothing else.
-Otherwise write a quiz of at most 5 multiple-choice questions that checks whether I understand it: the core concepts and mechanisms it uses (why it works, what would break, why this approach), not trivia like file names.
+Otherwise write a quiz of at most 5 multiple-choice questions that checks whether I understand it: the core concepts and mechanisms it uses, not trivia like file names.
 ${FORMAT}
 
 ${digest}`
 
 const ASK = (focus: string) =>
   `Write a quiz that checks whether I understand the code that was built in this conversation${focus ? `, focused on: ${focus}` : ''}.
-5 to 10 multiple-choice questions on the core concepts, design decisions and mechanisms actually used (why it works, what would break, why this approach over another), not trivia like file names or line numbers.
+5 to 10 multiple-choice questions on the core concepts, design decisions and mechanisms actually used, not trivia like file names or line numbers.
 ${FORMAT}`
 
 type Parsed = { questions: Question[]; summary: string; glossary: Term[] }
